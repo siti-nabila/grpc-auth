@@ -29,6 +29,12 @@ func (s *managementService) CreateRole(ctx context.Context, input domain.CreateR
 		if err != nil {
 			return domain.SafeCommandResult{}, err
 		}
+		if app.Code == types.ApplicationIAM && len(permissions) != 0 {
+			required := append(permissionCodes(permissions), string(types.PermissionIAMRolePermissionUpdate))
+			if err = featurecommon.RequireDelegatedPermissions(ctx, r.Permissions, p.UserID(), required); err != nil {
+				return domain.SafeCommandResult{}, err
+			}
+		}
 		role, err := r.Writer.CreateRole(ctx, domain.RoleSummary{Code: input.Code, Name: input.Name, Description: clearedDescription(input.Description), ApplicationID: app.ID, ApplicationCode: app.Code, Status: types.RoleActive, Version: 1})
 		if err != nil {
 			if errors.Is(err, roleerrors.ErrRoleCodeAlreadyExists) {

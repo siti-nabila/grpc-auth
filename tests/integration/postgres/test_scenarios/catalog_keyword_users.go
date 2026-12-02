@@ -36,6 +36,9 @@ func catalogKeywordUsers(t *testing.T) {
 	for _, word := range words {
 		assertUserKeyword(t, ctx, f.DB, word, 1)
 	}
+	for _, word := range []string{"(", "'", "&", "|", "%", `"unmatched`, `path\ending`} {
+		t.Run(word, func(t *testing.T) { assertUserKeyword(t, ctx, f.DB, word, 0) })
+	}
 	assertUserKeyword(t, ctx, f.DB, "hiddenaddress", 0)
 	assertUserKeyword(t, ctx, f.DB, "ID", 0)
 	opts := orm.QueryOptions{Page: 1, Limit: 1, Sort: []orm.SortField{{Field: domain.UserSortName, Desc: true}}}

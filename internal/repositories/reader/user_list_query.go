@@ -44,18 +44,25 @@ func buildUserListQuery(db domain.QueryReader, f domain.UserListFilter) *orm.Que
 	}
 	return q
 }
+
+var (
+	tsqueryLiteral    = strings.NewReplacer("\\", "\\\\", "'", "''")
+	userSearchPattern = strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_")
+)
+
 func userSearch(q *orm.QueryBuilder, search *orm.SearchQuery) *orm.QueryBuilder {
 	if search == nil {
 		return q
 	}
 	if search.Mode == orm.SearchModeFullText {
-		return q.Where("ups.fts_keyword @@ websearch_to_tsquery('simple', ?)", search.Keyword)
+		return q.Where("ups.fts_keyword @@ plainto_tsquery('simple', ?)", search.Keyword)
 	}
 	tokens := strings.Fields(strings.ToLower(search.Keyword))
 	for i := range tokens {
-		tokens[i] += ":*"
+		tokens[i] = "'" + tsqueryLiteral.Replace(tokens[i]) + "':*"
 	}
-	return q.Where("(ups.fts_keyword @@ to_tsquery('simple', ?) OR ups.fts_lexeme_text ILIKE '%' || lower(?) || '%')", strings.Join(tokens, " & "), strings.Join(strings.Fields(search.Keyword), " "))
+	pattern := userSearchPattern.Replace(strings.Join(strings.Fields(search.Keyword), " "))
+	return q.Where(`(ups.fts_keyword @@ to_tsquery('simple', ?) OR ups.fts_lexeme_text ILIKE ? ESCAPE '\')`, strings.Join(tokens, " & "), "%"+pattern+"%")
 }
 func userCursorValues(opts orm.QueryOptions) ([]domain.UserSortValue, error) {
 	if opts.InMemoryOffset == nil {

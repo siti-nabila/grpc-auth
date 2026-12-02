@@ -15,6 +15,8 @@ import (
 func All() []testutils.Scenario {
 	return []testutils.Scenario{
 		{Name: "limiter worker is canceled and joined on shutdown and listen failure", Run: limiterWorkerLifecycle},
+		{Name: "RPC drain forces cancellation and permits concurrent stop", Run: rpcDrain},
+		{Name: "PostgreSQL transport config validates local modes and redacts errors", Run: postgresTransportConfig},
 		{Name: "incomplete session pipeline cannot create a server", Run: rejectIncompletePipeline},
 		{Name: "six RPCs authenticate caller before user and preserve locale", Run: secureRPCBoundary},
 		{Name: "caller full-method denial precedes bearer authentication", Run: callerMethodDenied},

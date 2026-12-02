@@ -20,3 +20,5 @@ func TestCommitAcknowledgement(t *testing.T) {
 func TestMutationEventCorrelation(t *testing.T) {
 	testutils.Run(t, test_scenarios.MutationEventCorrelation())
 }
+
+func TestCredentialWork(t *testing.T) { testutils.Run(t, test_scenarios.CredentialWork()) }

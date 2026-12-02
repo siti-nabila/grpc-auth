@@ -17,6 +17,16 @@ func TestPostgresRuntimeMetrics(t *testing.T) { testutils.Run(t, test_scenarios.
 
 func TestPostgresRoleSchema(t *testing.T) { testutils.Run(t, test_scenarios.RoleSchema()) }
 
+func TestPostgresIAMBaseline(t *testing.T) { testutils.Run(t, test_scenarios.IAMBaseline()) }
+
+func TestPostgresIAMDelegation(t *testing.T) { testutils.Run(t, test_scenarios.IAMDelegation()) }
+
+func TestPostgresIAMAuditHistory(t *testing.T) { testutils.Run(t, test_scenarios.IAMAuditHistory()) }
+
+func TestPostgresIAMREST(t *testing.T) { testutils.Run(t, test_scenarios.IAMREST()) }
+
+func TestPostgresIAMRevocation(t *testing.T) { testutils.Run(t, test_scenarios.IAMRevocation()) }
+
 func TestPostgresAssignmentSchema(t *testing.T) { testutils.Run(t, test_scenarios.AssignmentSchema()) }
 
 func TestPostgresAssignmentManagement(t *testing.T) {

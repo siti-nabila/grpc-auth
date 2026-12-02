@@ -13,11 +13,10 @@ context: |
   Konflik bisnis/contract yang belum diputuskan harus ditanyakan; jangan memilih
   sendiri. Bedakan EXISTING, MVP_REQUIRED, EXTERNAL_REPOSITORY, dan POST_MVP.
 
-  Baseline inspeksi 9 Oktober 2026: Go 1.26.2, gRPC, api-contracts, ORM v1.7.0,
-  Argon2id, JWT/v5, logger dan loader env.yaml existing. Pertahankan alur
-  handler -> feature -> repository, feature sebagai owner transaksi, reader/
-  writer dan reusable database pool. Jangan mengadopsi aturan env-only atau
-  arsitektur Fiber rest-orc, mengganti stack, atau menambah framework/scaffold.
+  Runtime saat ini memakai Go 1.26.2, gRPC, api-contracts, ORM sesuai go.mod,
+  PostgreSQL 16+ untuk migration, Argon2id, JWT/v5, logger dan env.yaml.
+  Pertahankan alur handler -> feature -> repository, feature sebagai owner
+  transaksi, reader/writer dan reusable database pool.
   Gunakan graph-instruction.md bila tersedia dan graphify-out/graph.json untuk
   routing AST, kemudian validasi source/freshness; inference bukan fakta source.
 
@@ -29,12 +28,12 @@ context: |
   menganggap workspace build membuktikan release dependency tersedia. Verifikasi
   GOWORK=off setelah versi dependency yang dibutuhkan dipublikasikan.
 
-  Existing RPC: user.v1.UserService/Register, Login, Me, ListUsers, TesRPC;
-  profile.v1.ProfileService/UpdateProfile. Nama RPC, field number/type/semantics,
-  error code, metadata, auth_id/last_id pagination dan numeric role_codes tetap
-  kompatibel kecuali perubahan eksplisit dalam spec MVP. Target full methods
-  baru pada matriks spec adalah contract yang belum tersedia. TesRPC tetap ada.
-  User/role ID INTEGER existing tetap; ID sesi/token/family/event UUID.
+  Server saat ini mendaftarkan 37 unary RPC pada User, Profile, Auth, Session,
+  Role, Permission, Application, Authorization, dan Audit. Lihat spesifikasi
+  capability di openspec/specs untuk kontrak aktif. Pertahankan TesRPC, nama
+  RPC, field number/type, error code, metadata dan compatibility cursor numerik
+  ID-only serta numeric role_codes. User/role ID tetap INTEGER. Sesi, token,
+  family dan event memakai UUID.
 
   Service authentication MVP: opaque token per caller melalui TLS; metadata
   x-service-token terpisah dari authorization: Bearer <user JWT>. Semua RPC

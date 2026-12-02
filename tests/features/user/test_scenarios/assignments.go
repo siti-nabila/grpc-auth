@@ -18,6 +18,7 @@ import (
 	"github.com/siti-nabila/grpc-auth/internal/sessions"
 	"github.com/siti-nabila/grpc-auth/pkg/types"
 	authmocks "github.com/siti-nabila/grpc-auth/tests/features/auth_feature/mocks"
+	rolemocks "github.com/siti-nabila/grpc-auth/tests/features/role/mocks"
 	sessionmocks "github.com/siti-nabila/grpc-auth/tests/features/session/mocks"
 	"github.com/siti-nabila/grpc-auth/tests/features/user/mocks"
 	"github.com/siti-nabila/grpc-auth/tests/shared/fixtures"
@@ -247,6 +248,12 @@ func assignmentCase(t *testing.T, command, kind string, restart bool) {
 					return before, auth.ErrNotFound
 				}
 				return before, nil
+			}},
+			RoleMappings: rolemocks.Roles{Permissions: func(got context.Context, id uint64) ([]domain.PermissionItem, error) {
+				if got != ctx || command != "grant" || id != rows[0].RoleID || rows[0].Status == "ACTIVE" {
+					t.Fatal("unexpected IAM mapping read")
+				}
+				return nil, nil // Member carries no mappings.
 			}},
 			Assignments: mocks.AssignmentReader{Roles: func(got context.Context, id uint64, ids []uint64) ([]domain.UserRoleAssignmentItem, error) {
 				if got != ctx || id != input.UserID || !reflect.DeepEqual(ids, norm.RoleIDs) {

@@ -105,7 +105,7 @@ timeout universal. Paket memakai transactional non-concurrent builds agar
 failure rollback bersih; deployment harus mengukur ulang data/index volume
 actual serta menetapkan client lock_timeout/window sebelum menjalankan schema.
 Runbook dan privilege checks ada pada
-[migration package](../../../docs/sql/catalog-keyword-search/README.md).
+[migration package](../../../../docs/sql/catalog-keyword-search/README.md).
 
 ## Source fingerprints
 

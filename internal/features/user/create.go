@@ -9,6 +9,7 @@ import (
 	userv1 "github.com/siti-nabila/api-contracts/pb/user/v1"
 	"github.com/siti-nabila/api-contracts/pkg/dictionary/auth"
 	"github.com/siti-nabila/api-contracts/pkg/dictionary/common"
+	usererrors "github.com/siti-nabila/api-contracts/pkg/dictionary/user"
 	featurecommon "github.com/siti-nabila/grpc-auth/internal/features/common"
 	"github.com/siti-nabila/grpc-auth/internal/repositories/domain"
 	"github.com/siti-nabila/grpc-auth/internal/sessions"
@@ -34,7 +35,12 @@ func (s *managementService) createUser(ctx context.Context, r ManagementReposito
 		return domain.SafeCommandResult{}, featurecommon.DependencyError(err)
 	}
 	// Replay has already returned before expensive hashing or any domain write.
-	hash, err := s.deps.HashPassword(input.Password)
+	hash, err := featurecommon.CredentialWork(ctx, s.deps.CredentialSlots, usererrors.ErrResourceBusy, func() (string, error) {
+		return s.deps.HashPassword(input.Password)
+	})
+	if errors.Is(err, usererrors.ErrResourceBusy) {
+		return domain.SafeCommandResult{}, err
+	}
 	if err != nil {
 		return domain.SafeCommandResult{}, featurecommon.DependencyError(err)
 	}

@@ -79,7 +79,7 @@ Conflicting reuse returns ABORTED; expired keys execute again. Replay creates no
 additional audit, event, version increment or write. Commit errors are never
 retried automatically.
 
-Create accepts an ACTIVE business application, canonical lower-case two-segment
+Create accepts ACTIVE IAM or an ACTIVE nonsystem business application, canonical lower-case two-segment
 code≤100 characters, trimmed name1–50 and optional description≤100. It creates
 an ACTIVE nonsystem role at version1 and allocates numeric role_code from the DB
 sequence; gaps after rollback are allowed. Omitted/empty permissions create an
@@ -94,8 +94,14 @@ trimmed reason3–500. Replacement requires a PermissionSet wrapper: absent is
 invalid, present empty clears all mappings. It replaces the complete same-app
 registered set; it never creates permission definitions.
 
-System roles, IAM roles and legacy IAM-protected roles reject all mutations,
-including no-ops. Disabled business roles/applications remain manageable.
+System roles, including protected default and legacy IAM roles, and roles of
+other system applications reject all mutations, including no-ops. For custom
+IAM roles, nonempty creation also requires `iam.role.permission.update` and
+every selected permission. Replacement checks only newly added or restored
+permissions; enabling a disabled role checks all of its active mappings. These
+checks use the actor's current effective grants in the locked transaction.
+Retained replay still requires current command authority but creates no grant.
+Disabled business roles/applications remain manageable under existing rules.
 Version checking precedes no-op detection. An effective change increments once
 and writes role/mappings, audit, outbox and keyed safe result atomically. A new
 no-op writes one NO_OP audit, no event and no version increment, even for an

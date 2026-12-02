@@ -179,6 +179,9 @@ func registeredAssignments(t *testing.T) {
 				if !replay {
 					steps = append(steps, assignmentTargetStep(), roles)
 					if !noop {
+						if grant {
+							steps = append(steps, mocks.SQLStep{Op: "query", SQL: "JOIN role_permissions rp", Args: []driver.Value{int64(2)}, Columns: []string{"id", "application_id", "application_code", "code", "description"}, Rows: [][]driver.Value{{int64(1), int64(1), "iam", "iam.user.read", "Read users"}}}, assignmentPermissionStep())
+						}
 						write := mocks.SQLStep{Op: "exec", SQL: "INSERT INTO user_role", Args: []driver.Value{int64(80), int64(2), "ACTIVE", int64(42), now}}
 						if !grant {
 							write.SQL, write.Args = "UPDATE user_role SET status = $1", []driver.Value{"REVOKED", int64(42), now, "approved", int64(8), int64(80), int64(2), "ACTIVE"}

@@ -147,7 +147,7 @@ func replacementInputs(t *testing.T) {
 func protectedRoles(t *testing.T) {
 	for _, role := range []domain.RoleSummary{
 		{Code: "clm.custom", ApplicationCode: "clm", IsSystem: true},
-		{Code: "iam.legacy_8", ApplicationCode: types.ApplicationIAM},
+		{Code: "iam.legacy_8", ApplicationCode: types.ApplicationIAM, IsSystem: true},
 		{Code: "iam.platform_admin", ApplicationCode: "clm"},
 	} {
 		if !errors.Is(role.Protect(), roleerrors.ErrSystemRoleProtected) {
@@ -157,8 +157,12 @@ func protectedRoles(t *testing.T) {
 	if (domain.RoleSummary{Code: "clm.custom", ApplicationCode: "clm", Status: types.RoleDisabled}).Protect() != nil {
 		t.Fatal("disabled custom role must remain manageable")
 	}
-	if !errors.Is((domain.ApplicationItem{Code: types.ApplicationIAM, Status: types.ApplicationActive}).AllowCustomRole(), applicationerrors.ErrSystemApplicationProtected) {
-		t.Fatal("IAM custom creation allowed")
+	if (domain.RoleSummary{Code: "iam.custom", ApplicationCode: types.ApplicationIAM}).Protect() != nil ||
+		(domain.ApplicationItem{Code: types.ApplicationIAM, Status: types.ApplicationActive, IsSystem: true}).AllowCustomRole() != nil {
+		t.Fatal("custom IAM role should be manageable in active IAM")
+	}
+	if !errors.Is((domain.ApplicationItem{Code: types.ApplicationIAM, Status: types.ApplicationDisabled, IsSystem: true}).AllowCustomRole(), applicationerrors.ErrApplicationInactive) {
+		t.Fatal("inactive IAM custom creation allowed")
 	}
 	if !errors.Is((domain.ApplicationItem{Code: "clm", Status: types.ApplicationDisabled}).AllowCustomRole(), applicationerrors.ErrApplicationInactive) {
 		t.Fatal("inactive app creation allowed")

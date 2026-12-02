@@ -17,9 +17,7 @@ SHALL require `iam.role.permission.update`. Every method SHALL require TLS,
 verified method/namespace-allowed service and ACTIVE nonrestricted user/session.
 Actor SHALL come only from verified principal. Current authority SHALL be
 rechecked under shared ordered locks before target disclosure, replay or write.
-System roles, IAM roles and legacy IAM roles SHALL reject metadata/status/
-permission mutations, including nominal no-ops; caller role names or numeric
-codes SHALL NOT bypass permission or protection. Dependency failure SHALL remain
+System roles, including protected default and legacy IAM roles, and roles of other system applications SHALL reject metadata/status/permission mutations even for nominal no-ops. A non-system custom role in IAM SHALL remain eligible under the same version, lock and status rules and the explicit IAM delegation requirements. Caller role names, IDs or numeric codes SHALL NOT bypass permission or protection. Dependency failure SHALL remain
 UNAVAILABLE, with deadline/cancellation mapping preserved.
 
 #### Scenario: Caller lacks one exact permission
@@ -40,7 +38,7 @@ UNAVAILABLE, with deadline/cancellation mapping preserved.
 
 ### Requirement: CreateRole atomically creates a uniquely coded custom business role
 
-CreateRole SHALL accept an existing ACTIVE nonsystem business application_code,
+CreateRole SHALL accept an existing ACTIVE nonsystem business application_code or the existing ACTIVE IAM application,
 canonical lower-case code matching that application's namespace, a trimmed
 nonempty name at most 50 characters, optional description at most 100 characters,
 and a final set of registered permission_codes from that application. Code SHALL
@@ -58,11 +56,11 @@ preserve string code and numeric role_code as distinct fields.
 - **THEN** one ACTIVE version-one role with no mappings is returned without user assignment or credential changes
 
 #### Scenario: Permission set contains duplicates or another namespace
-- **WHEN** permission codes repeat, are unknown or belong to IAM/another application
+- **WHEN** permission codes repeat, are unknown or belong to another application
 - **THEN** duplicates represent one mapping each, while unknown or cross-application entries reject the entire command with INVALID_PERMISSION_SET/INVALID_ARGUMENT
 
 #### Scenario: Application or code is unsuitable
-- **WHEN** application is missing, disabled, system/IAM, code prefix is wrong, or code/name/description violates bounds
+- **WHEN** application is missing, disabled, a system application other than IAM, code prefix is wrong, or code/name/description violates bounds
 - **THEN** the documented catalog/validation failure commits no role, mapping or saved success result
 
 #### Scenario: Two requests compete for the same code
@@ -217,6 +215,21 @@ backend owner grpc-auth, contract owner api-contracts. Published contract and
 dedicated PostgreSQL verification prerequisites are satisfied by actual
 [evidence](../../changes/archive/2026-10-12-auth-role-management/evidence.md) and [scenario mappings](../../changes/archive/2026-10-12-auth-role-management/scenario-traceability.md).
 [Tasks](../../changes/archive/2026-10-12-auth-role-management/tasks.md) track completion; actual deployment remains Phase6 DEP-01.
+
+### Requirement: IAM role management cannot delegate unheld permissions
+For IAM targets only, `/role.v1.RoleService/CreateRole` with a nonempty mapping set SHALL also require exact `iam.role.permission.update` and the actor's current effective grant for each requested registered permission. `/role.v1.RoleService/ReplaceRolePermissions` SHALL require a current grant for each new or restored mapping in addition to its existing command permission. `/role.v1.RoleService/ChangeRoleStatus` enabling a DISABLED IAM role SHALL require the current grants for its active mappings in addition to its existing command permission. The producer SHALL validate these authorizations under shared ordered locks before entitlement changes; missing required authority SHALL return PERMISSION_DENIED with no successful effects. No role-based exemption SHALL apply. New stale requests and replay SHALL retain existing current command authority, version and persistence ordering. Removal-only replacements, disable and metadata updates SHALL not acquire permissions by side effect.
+
+#### Scenario: Create with registered IAM permissions
+- **WHEN** an eligible creator holds the exact create and applicable mapping authority and each selected IAM permission
+- **THEN** it can create a non-system IAM role with only those registered permissions and no assignment or application grant.
+
+#### Scenario: Create, replace or enable without current delegation authority
+- **WHEN** a new valid command would add or re-enable an IAM permission not currently held by the actor, including on a role held by the actor
+- **THEN** the producer denies without role, mapping, version, success audit, outbox or saved successful result changes.
+
+#### Scenario: Permission changes under lock
+- **WHEN** a contributing permission change commits before locked delegation evaluation
+- **THEN** the command uses current primary permissions and mapping state without trusting Me, JWT role claims or previous checks.
 
 ## Traceability
 

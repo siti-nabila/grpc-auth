@@ -65,7 +65,7 @@ func PrepareFoundation(ctx context.Context, security *LoginSecurity, db *sql.DB,
 	cfg.EnableDebug = false
 	provider := database.NewTransactionProvider(db, d, cfg)
 	eventID := func() (string, error) { return authfeature.GenerateEventID(entropy) }
-	register, err := prepareRegistration(provider, login.Metrics, now, eventID)
+	register, err := prepareRegistration(provider, login.Metrics, login.credentialSlots, now, eventID)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,7 @@ func PrepareFoundation(ctx context.Context, security *LoginSecurity, db *sql.DB,
 	if err != nil {
 		return nil, err
 	}
-	managementHandler, err := prepareUserManagement(provider, login.Metrics, fingerprinter, now, eventID)
+	managementHandler, err := prepareUserManagement(provider, login.Metrics, login.credentialSlots, fingerprinter, now, eventID)
 	if err != nil {
 		return nil, err
 	}

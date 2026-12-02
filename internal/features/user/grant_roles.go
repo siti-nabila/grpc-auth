@@ -39,6 +39,27 @@ func (s *assignmentService) grantRoles(ctx context.Context, r AssignmentReposito
 			return domain.SafeCommandResult{}, applicationerrors.ErrApplicationAccessRequired
 		}
 	}
+	var delegated []string
+	for _, row := range rows {
+		if row.Status == "ACTIVE" || row.ApplicationCode != string(types.ApplicationIAM) {
+			continue
+		}
+		if r.RoleMappings == nil {
+			return domain.SafeCommandResult{}, common.ErrDependencyUnavailable
+		}
+		mapped, err := r.RoleMappings.RolePermissions(ctx, row.RoleID)
+		if err != nil {
+			return domain.SafeCommandResult{}, featurecommon.DependencyError(err)
+		}
+		codes, err := featurecommon.IAMMappingCodes(mapped, row.ApplicationID)
+		if err != nil {
+			return domain.SafeCommandResult{}, err
+		}
+		delegated = append(delegated, codes...)
+	}
+	if err = featurecommon.RequireDelegatedPermissions(ctx, r.Permissions, p.UserID(), delegated); err != nil {
+		return domain.SafeCommandResult{}, err
+	}
 	var changed []uint64
 	for _, row := range rows {
 		if row.Status == "ACTIVE" {

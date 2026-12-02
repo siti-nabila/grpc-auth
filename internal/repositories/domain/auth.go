@@ -75,29 +75,30 @@ func (a Auth) ToUserDataResponse() *userv1.UserResponse {
 }
 
 func (a *AuthRequest) Validate() error {
-	errs := contractdictionary.FieldErrors{}
-	if er := a.validateEmail(); er != nil {
-		if sub, ok := er.(contractdictionary.FieldErrors); ok {
-			errs.Merge(sub)
-		} else {
-			errs.Add(helpers.EmailJsonTag, er)
-		}
+	errs := a.validateEmail()
+	addLegacyPasswordErrors(errs, helpers.PasswordJsonTag, a.Password)
+	if errs.Empty() {
+		return nil
 	}
-	if er := a.validatePassword(); er != nil {
-		if sub, ok := er.(contractdictionary.FieldErrors); ok {
-			errs.Merge(sub)
-		} else {
-			errs.Add(helpers.PasswordJsonTag, er)
-		}
+	return errs
+}
+
+// ValidateLogin accepts the union of credentials issued by Register and CreateUser.
+func (a *AuthRequest) ValidateLogin() error {
+	errs := contractdictionary.FieldErrors{}
+	if !managementEmail(a.Email) {
+		errs = a.validateEmail()
+	}
+	if !userText(a.Password, 6, 50) {
+		addLegacyPasswordErrors(errs, helpers.PasswordJsonTag, a.Password)
 	}
 	if errs.Empty() {
 		return nil
 	}
-
 	return errs
 }
 
-func (a *AuthRequest) validateEmail() error {
+func (a *AuthRequest) validateEmail() contractdictionary.FieldErrors {
 	errs := contractdictionary.FieldErrors{}
 
 	if a.Email == "" {
@@ -112,29 +113,7 @@ func (a *AuthRequest) validateEmail() error {
 	if !isValidEmail(a.Email) && a.Email != "" {
 		errs.Add(helpers.EmailJsonTag, authdictionary.ErrInvalidEmail)
 	}
-	if len(errs) != 0 {
-		return errs
-	}
-
-	return nil
-}
-func (a *AuthRequest) validatePassword() error {
-	errs := contractdictionary.FieldErrors{}
-
-	if a.Password == "" {
-		errs.Add(helpers.PasswordJsonTag, authdictionary.ErrRequired)
-	}
-	if len(a.Password) < 6 {
-		errs.Add(helpers.PasswordJsonTag, authdictionary.ErrMinLength(6))
-	}
-	if len(a.Password) > 50 {
-		errs.Add(helpers.PasswordJsonTag, authdictionary.ErrMaxLength(50))
-	}
-	if len(errs) != 0 {
-		return errs
-	}
-
-	return nil
+	return errs
 }
 
 func (a *AuthRequest) GetJSONTags() map[string]string {

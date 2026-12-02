@@ -29,6 +29,11 @@ PENDING belum dapat Login. ACTIVE menghasilkan Login restricted dengan allowlist
 Me/ChangePassword/Logout saja; ChangePassword mencabut credential semua device
 dan membutuhkan Login baru dengan password baru.
 
+Login menerima kredensial valid yang dibuat oleh Register atau CreateUser,
+termasuk alamat email dengan plus dan password multibyte yang didukung
+CreateUser. ChangePassword menerima bentuk yang sama untuk current_password.
+Aturan new_password tetap 6–50 byte dan password tidak dinormalisasi.
+
 UpdateUser hanya menerima `name`, `address`, `phone`, `country_code`. Mask dan presence harus
 cocok; field omitted tidak berubah, selected-empty dapat mengosongkan address/
 phone. Name kosong dan mask email/password/status/owner/roles ditolak. Perubahan

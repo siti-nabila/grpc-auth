@@ -30,7 +30,7 @@ func (s *pendingRegistrationService) Register(ctx context.Context, req domain.Au
 	if err != nil {
 		return nil, err
 	}
-	req, hash, err := s.prepareRegistration(req)
+	req, hash, err := s.prepareRegistration(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func (s *pendingRegistrationService) Register(ctx context.Context, req domain.Au
 	return &RegistrationResult{ID: account.ID, Status: types.UserPending}, nil
 }
 
-func (s *pendingRegistrationService) prepareRegistration(req domain.AuthRequest) (domain.AuthRequest, string, error) {
+func (s *pendingRegistrationService) prepareRegistration(ctx context.Context, req domain.AuthRequest) (domain.AuthRequest, string, error) {
 	if req.Id != 0 {
 		return req, "", common.ErrBadRequest
 	}
@@ -75,7 +75,9 @@ func (s *pendingRegistrationService) prepareRegistration(req domain.AuthRequest)
 	if err := req.Validate(); err != nil {
 		return req, "", err
 	}
-	hash, err := s.deps.HashPassword(req.Password)
+	hash, err := featurecommon.CredentialWork(ctx, s.deps.CredentialSlots, nil, func() (string, error) {
+		return s.deps.HashPassword(req.Password)
+	})
 	if err != nil {
 		return req, "", featurecommon.DependencyError(err)
 	}

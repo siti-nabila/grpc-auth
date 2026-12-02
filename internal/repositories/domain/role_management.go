@@ -72,14 +72,14 @@ type RoleManagementWriter interface {
 }
 
 func (r RoleSummary) Protect() error {
-	if r.IsSystem || r.ApplicationCode == types.ApplicationIAM || strings.HasPrefix(r.Code, string(types.ApplicationIAM)+".") {
+	if r.IsSystem || r.Code == string(types.RoleIAMMember) || r.Code == string(types.RoleIAMPlatformAdmin) || (r.ApplicationCode != types.ApplicationIAM && strings.HasPrefix(r.Code, string(types.ApplicationIAM)+".")) {
 		return roleerrors.ErrSystemRoleProtected
 	}
 	return nil
 }
 
 func (a ApplicationItem) AllowCustomRole() error {
-	if a.IsSystem || a.Code == types.ApplicationIAM {
+	if a.IsSystem && a.Code != types.ApplicationIAM {
 		return applicationerrors.ErrSystemApplicationProtected
 	}
 	if a.Status != types.ApplicationActive {

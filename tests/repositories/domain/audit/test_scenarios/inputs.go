@@ -15,7 +15,7 @@ import (
 )
 
 func All() []testutils.Scenario {
-	return []testutils.Scenario{{Name: "minimal exact query normalization and invalid input", Run: inputs}, {Name: "fixed BIGINT canonical cursor scope and rejection", Run: cursors}, {Name: "typed historical snapshots preserve null and reject unsafe storage", Run: rows}}
+	return []testutils.Scenario{{Name: "minimal exact query normalization and invalid input", Run: inputs}, {Name: "fixed BIGINT canonical cursor scope and rejection", Run: cursors}, {Name: "typed historical snapshots preserve null and reject unsafe storage", Run: rows}, {Name: "only recognized IAM seed snapshot pairs are projected", Run: legacyIAMSeedRows}}
 }
 func inputs(t *testing.T) {
 	zero, large := uint64(0), uint64(math.MaxInt32)+1

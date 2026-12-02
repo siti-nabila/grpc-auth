@@ -25,13 +25,14 @@ type PasswordRepositories struct {
 	Outbox      domain.OutboxWriter
 }
 type PasswordDependencies struct {
-	Transactions   domain.TransactionProvider
-	Candidate      domain.LoginAccountReader
-	Bind           func(domain.Transaction) PasswordRepositories
-	VerifyPassword func(string, string) (bool, error)
-	HashPassword   func(string) (string, error)
-	Now            func() time.Time
-	EventID        func() (string, error)
+	Transactions    domain.TransactionProvider
+	Candidate       domain.LoginAccountReader
+	Bind            func(domain.Transaction) PasswordRepositories
+	CredentialSlots chan struct{}
+	VerifyPassword  func(string, string) (bool, error)
+	HashPassword    func(string) (string, error)
+	Now             func() time.Time
+	EventID         func() (string, error)
 }
 type changePasswordService struct{ deps PasswordDependencies }
 

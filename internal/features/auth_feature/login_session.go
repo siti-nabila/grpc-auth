@@ -18,6 +18,9 @@ import (
 
 const loginFullMethod = userv1.UserService_Login_FullMethodName
 
+// Matches the supported Argon2id settings. Its result is never used for authentication.
+const dummyLoginHash = "$argon2id$v=19$m=65536,t=1,p=4$ZHVtbXktbG9naW4tc2FsdA$ZnjxskEwccBK0zLAoV/xxxw2rcQ1YEe+a3SK3uoSCcw"
+
 func (s *sessionLoginService) Login(ctx context.Context, req domain.AuthRequest) (res *LoginResult, err error) {
 	// Registered last: transaction cleanup runs before failed-attempt recording.
 	defer func() {
@@ -116,24 +119,28 @@ func (s *sessionLoginService) persistLogin(ctx context.Context, repos LoginRepos
 
 func (s *sessionLoginService) prepareLogin(ctx context.Context, req domain.AuthRequest) (domain.LoginAccount, error) {
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
-	if err := req.Validate(); err != nil {
+	if err := req.ValidateLogin(); err != nil {
 		return domain.LoginAccount{}, err
 	}
 	candidate, err := s.deps.Candidate.GetByEmail(ctx, req.Email)
-	if errors.Is(err, auth.ErrNotFound) {
-		return domain.LoginAccount{}, auth.ErrLoginFailed
+	if err != nil && !errors.Is(err, auth.ErrNotFound) {
+		return domain.LoginAccount{}, featurecommon.DependencyError(err)
 	}
+	eligible := err == nil && loginEligible(candidate)
+	hash := dummyLoginHash
+	if eligible {
+		hash = candidate.Password
+	}
+	valid, err := featurecommon.CredentialWork(ctx, s.deps.CredentialSlots, nil, func() (bool, error) {
+		return s.deps.VerifyPassword(hash, req.Password)
+	})
 	if err != nil {
 		return domain.LoginAccount{}, featurecommon.DependencyError(err)
 	}
-	if !loginEligible(candidate) {
-		return domain.LoginAccount{}, auth.ErrLoginFailed
+	if err = ctx.Err(); err != nil {
+		return domain.LoginAccount{}, err
 	}
-	valid, err := s.deps.VerifyPassword(candidate.Password, req.Password)
-	if err != nil {
-		return domain.LoginAccount{}, featurecommon.DependencyError(err)
-	}
-	if !valid {
+	if !eligible || !valid {
 		return domain.LoginAccount{}, auth.ErrLoginFailed
 	}
 	return candidate, nil

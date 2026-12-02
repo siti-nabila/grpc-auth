@@ -63,14 +63,21 @@ func (r CreateUserInput) Normalized() CreateUserInput {
 
 func (r CreateUserInput) Validate() error {
 	r = r.Normalized()
-	address, err := mail.ParseAddress(r.Email)
-	if err != nil || address.Address != r.Email || !userText(r.Email, 6, 50) || !userText(r.Password, 6, 50) || !userText(r.Name, 3, 100) || !userText(r.Address, 0, 250) || !userText(r.Phone, 0, 20) || r.Status == nil || (*r.Status != types.UserPending && *r.Status != types.UserActive) || ValidateManagementKey(r.Key, true) != nil {
+	if !managementEmail(r.Email) || !userText(r.Password, 6, 50) || !userText(r.Name, 3, 100) || !userText(r.Address, 0, 250) || !userText(r.Phone, 0, 20) || r.Status == nil || (*r.Status != types.UserPending && *r.Status != types.UserActive) || ValidateManagementKey(r.Key, true) != nil {
 		return common.ErrBadRequest
 	}
 	if r.CountryCode != nil {
 		return ValidateCountryCode(*r.CountryCode)
 	}
 	return nil
+}
+
+func managementEmail(email string) bool {
+	if !userText(email, 6, 50) {
+		return false
+	}
+	address, err := mail.ParseAddress(email)
+	return err == nil && address.Address == email
 }
 
 type UpdateUserInput struct {

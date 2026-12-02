@@ -2,9 +2,11 @@ package fixtures
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"io"
 	"net"
@@ -35,6 +37,41 @@ func FoundationServer(t *testing.T, db *sql.DB, now func() time.Time, entropy io
 
 func FoundationServerWithService(t *testing.T, db *sql.DB, now func() time.Time, entropy io.Reader, service config.ServiceAuthConfig) (*grpc.ClientConn, *configs.Foundation) {
 	t.Helper()
+	listener := bufconn.Listen(1024 * 1024)
+	foundation, _, cert := serveFoundation(t, db, now, entropy, service, listener)
+	roots := x509.NewCertPool()
+	roots.AppendCertsFromPEM(cert)
+	conn, err := grpc.NewClient("passthrough:///auth.test", grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
+		MinVersion: tls.VersionTLS13, RootCAs: roots, ServerName: "auth.test", Time: now,
+	})), grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return listener.DialContext(ctx) }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	return conn, foundation
+}
+
+// LoopbackFoundationServer serves the registered RPCs on a test-only TLS listener.
+func LoopbackFoundationServer(t *testing.T, db *sql.DB, methods ...string) (target, caFile, token string) {
+	t.Helper()
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	service := ServiceConfig()
+	var secret [32]byte
+	_, _ = rand.Read(secret[:])
+	token = base64.RawURLEncoding.EncodeToString(secret[:])
+	service.Callers[0].Current.SHA256 = ServiceDigest(token)
+	service.Callers[0].Previous = nil
+	service.Callers[0].Methods = append(service.Callers[0].Methods, methods...)
+	_, caFile, _ = serveFoundation(t, db, time.Now, rand.Reader, service, listener)
+	return listener.Addr().String(), caFile, token
+}
+
+func serveFoundation(t *testing.T, db *sql.DB, now func() time.Time, entropy io.Reader, service config.ServiceAuthConfig, listener net.Listener) (*configs.Foundation, string, []byte) {
+	t.Helper()
 	private, public := AccessPEM(t)
 	cfg := &configs.AppConfig{ApplicationName: AccessIssuer,
 		AccessIssuer:       config.AccessIssuerConfig{PrivateKeyFile: "private", PublicKeyFile: "public", KeyVersion: "test-v1"},
@@ -64,7 +101,6 @@ func FoundationServerWithService(t *testing.T, db *sql.DB, now func() time.Time,
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener := bufconn.Listen(1024 * 1024)
 	done := make(chan error, 1)
 	go func() { done <- server.Server.Serve(listener) }()
 	t.Cleanup(func() {
@@ -74,16 +110,7 @@ func FoundationServerWithService(t *testing.T, db *sql.DB, now func() time.Time,
 			t.Error(err)
 		}
 	})
-	roots := x509.NewCertPool()
-	roots.AppendCertsFromPEM(cert)
-	conn, err := grpc.NewClient("passthrough:///auth.test", grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
-		MinVersion: tls.VersionTLS13, RootCAs: roots, ServerName: "auth.test", Time: now,
-	})), grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return listener.DialContext(ctx) }))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = conn.Close() })
-	return conn, foundation
+	return foundation, cfg.TLS.CertFile, cert
 }
 
 func RPCContext(ctx context.Context, token string) context.Context {

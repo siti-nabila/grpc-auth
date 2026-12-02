@@ -108,7 +108,7 @@ func newManagementHarness(t *testing.T, extra ...string) *managementHarness {
 	_, e := f.DB.ExecContext(ctx, `
 INSERT INTO permissions(application_id,code,description) VALUES
 (1,'iam.user.read','fixture'),(1,'iam.user.create','fixture'),(1,'iam.user.update','fixture'),(1,'iam.user.status.update','fixture');
-INSERT INTO role(role_name,role_code,application_id,code) VALUES('Administrator',2,1,'iam.platform_admin');
+INSERT INTO role(role_name,role_code,application_id,code,is_system) VALUES('Administrator',2,1,'iam.platform_admin',true);
 INSERT INTO role_permissions(role_id,permission_id) SELECT 2,id FROM permissions;
 INSERT INTO user_role(user_id,role_id) VALUES(1,2);
 INSERT INTO auth(email,password,status) SELECT 'target@example.test',password,'ACTIVE' FROM auth WHERE id=1;
@@ -159,9 +159,9 @@ func managementStatus(s string) *string  { return &s }
 
 func postgresUserManagement(t *testing.T) {
 	h := newManagementHarness(t)
-	req := &userv1.CreateUserRequest{Name: "Created user", Email: " CREATED@EXAMPLE.TEST ", Password: "synthetic-password", Status: managementStatus("ACTIVE"), Address: "Created address", Phone: "987"}
+	req := &userv1.CreateUserRequest{Name: "Created user", Email: " CREATED+OPS@EXAMPLE.TEST ", Password: strings.Repeat("界", 20), Status: managementStatus("ACTIVE"), Address: "Created address", Phone: "987"}
 	created, e := h.users.CreateUser(h.actor("create"), req)
-	if e != nil || created.GetUser().GetId() != 3 || created.User.Email != "created@example.test" || created.User.Version != 1 || !created.User.MustChangePassword || len(created.User.Roles) != 1 || created.User.Roles[0].Code != "iam.member" {
+	if e != nil || created.GetUser().GetId() != 3 || created.User.Email != "created+ops@example.test" || created.User.Version != 1 || !created.User.MustChangePassword || len(created.User.Roles) != 1 || created.User.Roles[0].Code != "iam.member" {
 		t.Fatal("safe creation", created, e)
 	}
 	assertManagementSafe(t, created.User)
@@ -178,11 +178,11 @@ func postgresUserManagement(t *testing.T) {
 		t.Fatal("duplicate normalized account", e)
 	}
 	var accounts, sessions, audits, events, records int
-	e = h.f.DB.QueryRowContext(h.ctx, `SELECT (SELECT count(*) FROM auth WHERE email='created@example.test'),(SELECT count(*) FROM sessions WHERE user_id=3),(SELECT count(*) FROM audit_logs WHERE action='USER_CREATED' AND target_id='3'),(SELECT count(*) FROM outbox_events WHERE event_type='iam.user.created.v1' AND aggregate_id='3' AND published_at IS NULL),(SELECT count(*) FROM idempotency_records WHERE route_scope='account/created@example.test')`).Scan(&accounts, &sessions, &audits, &events, &records)
+	e = h.f.DB.QueryRowContext(h.ctx, `SELECT (SELECT count(*) FROM auth WHERE email='created+ops@example.test'),(SELECT count(*) FROM sessions WHERE user_id=3),(SELECT count(*) FROM audit_logs WHERE action='USER_CREATED' AND target_id='3'),(SELECT count(*) FROM outbox_events WHERE event_type='iam.user.created.v1' AND aggregate_id='3' AND published_at IS NULL),(SELECT count(*) FROM idempotency_records WHERE route_scope='account/created+ops@example.test')`).Scan(&accounts, &sessions, &audits, &events, &records)
 	if e != nil || accounts != 1 || sessions != 0 || audits != 1 || events != 1 || records != 1 {
 		t.Fatal("atomic creation or lost-response replay", accounts, sessions, audits, events, records, e)
 	}
-	initial := h.login(t, "created@example.test", req.Password)
+	initial := h.login(t, "created+ops@example.test", req.Password)
 	actor := shared.RPCContext(h.ctx, initial.Token)
 	if !initial.MustChangePassword {
 		t.Fatal("created account unrestricted")
@@ -199,7 +199,7 @@ func postgresUserManagement(t *testing.T) {
 	if r, e := h.auths.ChangePassword(actor, &authv1.ChangePasswordRequest{CurrentPassword: req.Password, NewPassword: "changed-password"}); e != nil || !r.LoginRequired {
 		t.Fatal("restricted ChangePassword", e)
 	}
-	fresh := h.login(t, "created@example.test", "changed-password")
+	fresh := h.login(t, "created+ops@example.test", "changed-password")
 	if fresh.MustChangePassword {
 		t.Fatal("fresh Login still restricted")
 	}
@@ -241,7 +241,7 @@ func postgresUserManagement(t *testing.T) {
 	if _, e = h.auths.Logout(shared.RPCContext(h.ctx, fresh.Token), &authv1.LogoutRequest{}); e != nil {
 		t.Fatal(e)
 	}
-	active := h.login(t, "created@example.test", "changed-password")
+	active := h.login(t, "created+ops@example.test", "changed-password")
 	change := &userv1.ChangeUserStatusRequest{UserId: 3, ExpectedUserVersion: managementVersion(4), Status: managementStatus("SUSPENDED"), Reason: "Security review"}
 	statusResult, e := h.users.ChangeUserStatus(h.actor("suspend"), change)
 	if e != nil || !statusResult.Changed || statusResult.Version != 5 {
@@ -274,7 +274,7 @@ func postgresUserManagement(t *testing.T) {
 	if r, e := h.users.ChangeUserStatus(h.actor("activate"), change); e != nil || r.Version != 6 {
 		t.Fatal("reactivation", e)
 	}
-	newLogin := h.login(t, "created@example.test", "changed-password")
+	newLogin := h.login(t, "created+ops@example.test", "changed-password")
 	if e = h.f.DB.QueryRowContext(h.ctx, "SELECT auth_version FROM sessions WHERE id=$1", newLogin.SessionId).Scan(&generation); e != nil || generation != 3 {
 		t.Fatal("fresh generation", e)
 	}

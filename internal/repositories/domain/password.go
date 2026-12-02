@@ -12,19 +12,24 @@ type ChangePasswordInput struct {
 
 func (r ChangePasswordInput) Validate() error {
 	errs := dictionary.FieldErrors{}
-	for _, field := range []struct{ name, value string }{{"current_password", r.CurrentPassword}, {"new_password", r.NewPassword}} {
-		if field.value == "" {
-			errs.Add(field.name, auth.ErrRequired)
-		}
-		if len(field.value) < 6 {
-			errs.Add(field.name, auth.ErrMinLength(6))
-		}
-		if len(field.value) > 50 {
-			errs.Add(field.name, auth.ErrMaxLength(50))
-		}
+	if !userText(r.CurrentPassword, 6, 50) {
+		addLegacyPasswordErrors(errs, "current_password", r.CurrentPassword)
 	}
+	addLegacyPasswordErrors(errs, "new_password", r.NewPassword)
 	if errs.Empty() {
 		return nil
 	}
 	return errs
+}
+
+func addLegacyPasswordErrors(errs dictionary.FieldErrors, field, value string) {
+	if value == "" {
+		errs.Add(field, auth.ErrRequired)
+	}
+	if len(value) < 6 {
+		errs.Add(field, auth.ErrMinLength(6))
+	}
+	if len(value) > 50 {
+		errs.Add(field, auth.ErrMaxLength(50))
+	}
 }
