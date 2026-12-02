@@ -40,8 +40,8 @@ grpc-auth/
 
 ### Prerequisites
 
-- **Go** 1.24.4 or higher
-- **PostgreSQL** 12 or higher
+- **Go** 1.26.2 or higher
+- **PostgreSQL** 16 or higher for the supported schema and migrations
 
 ### Installation
 
@@ -166,6 +166,13 @@ owner; do not commit them.
 Use the auth/session/RBAC/audit/outbox schema specified in
 [the management spec](docs/user-management-spec.md). Startup requires the primary
 `Database.User` PostgreSQL pool and does not run migrations or seed an admin.
+Remote TCP hosts require `Database.User.SSLMode: verify-full`. Set
+`SSLRootCert` to the CA file, or use `system` for the system trust store
+(the default for verify-full). The hostname must match the certificate.
+The service uses one database connection configuration with literal username,
+password and database name values. Loopback and Unix-socket development
+connections can omit SSLMode or explicitly set `disable`.
+
 Verify schema and a minimal ACTIVE administrator before deployment through the
 [readiness checklist](docs/foundation-activation-readiness.md).
 
@@ -241,11 +248,18 @@ Logger:
 
 ## 📊 Logging
 
-Logs are automatically created in the `logs/` directory:
-- `logs/http-*.log` - HTTP/gRPC request logs
-- `logs/db-*.log` - Database query logs
+Active logs are `logs/http.log` and `logs/db.log`. Each file rotates at 20 MiB.
+During rotation, old backups are compressed and pruned to at most 10 backups
+per file, with a maximum age of 30 days.
 
-Logs rotate daily and are compressed after 30 days.
+`HTTPMode` and `DBMode` independently select text or JSON for stdout and
+their corresponding file. Omitted values and the legacy `stdout` alias select
+text. Existing files from the old daily rotation remain on disk.
+
+Collector follow-up for Kibana, HyperDX, or a similar stack. Use JSON and
+ingest either stdout or the two active files to avoid duplicate entries.
+When tailing files, verify that ingestion follows rotation and resumes
+correctly after a restart.
 
 ## 🐛 Error Handling
 

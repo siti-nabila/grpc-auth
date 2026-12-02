@@ -111,13 +111,14 @@ func (r AuditRecord) SafeItem() (AuditLogItem, error) {
 			return item, common.ErrDependencyUnavailable
 		}
 	}
-	before, err := auditSnapshot(r.SafeBefore)
-	if err != nil {
-		return item, err
-	}
-	after, err := auditSnapshot(r.SafeAfter)
-	if err != nil {
-		return item, err
+	before, beforeErr := auditSnapshot(r.SafeBefore)
+	after, afterErr := auditSnapshot(r.SafeAfter)
+	if beforeErr != nil || afterErr != nil {
+		var ok bool
+		before, after, ok = r.legacyIAMSeedSnapshots()
+		if !ok {
+			return item, common.ErrDependencyUnavailable
+		}
 	}
 	return AuditLogItem{ID: uint64(r.ID), ActorUserID: r.ActorUserID, ActorService: r.ActorService, Action: r.Action, TargetType: r.TargetType, TargetID: r.TargetID, Before: before, After: after, Reason: r.Reason, RequestID: r.RequestID, TraceID: r.TraceID, OccurredAt: r.OccurredAt.UTC()}, nil
 }

@@ -1,9 +1,11 @@
 package common
 
 import (
+	"context"
 	"sort"
 	"strings"
 
+	"github.com/siti-nabila/api-contracts/pkg/dictionary/common"
 	"github.com/siti-nabila/grpc-auth/internal/repositories/domain"
 	"github.com/siti-nabila/grpc-auth/pkg/types"
 )
@@ -49,6 +51,39 @@ func contributes(row domain.PermissionContribution) bool {
 		return false
 	}
 	return true
+}
+
+// IAMMappingCodes validates stored mappings before they can become effective.
+func IAMMappingCodes(rows []domain.PermissionItem, appID uint64) ([]string, error) {
+	codes := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if row.ApplicationID != appID || row.ApplicationCode != types.ApplicationIAM {
+			return nil, common.ErrDependencyUnavailable
+		}
+		codes = append(codes, row.Code)
+	}
+	if err := domain.ValidatePermissionCodes(codes, string(types.ApplicationIAM)); err != nil {
+		return nil, DependencyError(err)
+	}
+	return codes, nil
+}
+
+// RequireDelegatedPermissions uses the owning transaction's locked primary reader.
+func RequireDelegatedPermissions(ctx context.Context, reader domain.PermissionReader, actorID uint64, required []string) error {
+	if len(required) == 0 {
+		return nil
+	}
+	rows, err := reader.Permissions(ctx, actorID)
+	if err != nil {
+		return DependencyError(err)
+	}
+	permissions := ResolvePermissions(rows)
+	for _, code := range required {
+		if !HasPermission(permissions, code) {
+			return common.ErrForbidden
+		}
+	}
+	return nil
 }
 
 func HasPermission(permissions []domain.EffectivePermission, code string) bool {

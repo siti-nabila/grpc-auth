@@ -2,7 +2,7 @@
 
 ## Context
 
-Motivasi mengikuti [proposal](proposal.md); keputusan bisnis mengikuti [plan sumber](../../../docs/catalog-keyword-search-plan.md). Inspeksi 23 Oktober 2026 bersifat read-only, tanpa koneksi database, server, migration atau test aplikasi. Working tree memiliki perubahan user yang harus dipertahankan.
+Motivasi mengikuti [proposal](proposal.md); keputusan bisnis mengikuti [plan sumber](../../../../docs/catalog-keyword-search-plan.md). Inspeksi 23 Oktober 2026 bersifat read-only, tanpa koneksi database, server, migration atau test aplikasi. Working tree memiliki perubahan user yang harus dipertahankan.
 
 Graph AST pada commit `2462cb09d0f8e7eef3b17a70456451b8bd2dd6ec` dipakai untuk routing, kemudian source aktual diperiksa. Hub domain transaction/snapshot dan catalog cursor sudah memiliki tanggung jawab bersama; tidak dibuat fondasi transaksi atau pagination kedua. Konteks OpenSpec bertanggal 9 Oktober adalah baseline historis: keempat RPC sudah mempunyai source handler/feature/wiring saat inspeksi ini.
 
@@ -105,7 +105,7 @@ Gunakan function users yang diberikan pada plan: email/name/phone/digit-only pho
 
 Source users saat ini juga memiliki perakitan prefix mentah. Jangan mengklaim semua input khusus sudah aman atau memperbaiki seluruh users search sebagai side effect. Jika regression baseline gagal karena perilaku users pre-existing, catat reproduksi dan blocker, lalu buat keputusan scope terpisah untuk perbaikan sebelum menyatakan gate users PASS. Pada 23 Oktober 2026 user memberikan kedua body wrapper dari database: auth me-refresh seluruh `profile p WHERE p.user_id=NEW.id`, sedangkan profile me-refresh `NEW.id`. Fixture khusus meniru definisi ini dan formula baseline; verifikasi aktual dicatat di evidence, tanpa mengganti fixture global atau code users.
 
-Default suite tetap mock/fake dan runner/scenario existing di `tests/`. Real PostgreSQL verification memakai suite existing terpisah build tag `postgres`, tiga environment opt-in dan dedicated test database sesuai [harness](../../../tests/integration/postgres/README.md). Tidak membaca env.yaml, memakai DB aplikasi/production, menjalankan Docker atau migration aplikasi. Fixture disposable meniru migration dalam namespace miliknya; schema-qualified helper harus dapat dipasang dalam namespace test tanpa fallback public. `pg_trgm` diprovision operator test, bukan dipasang otomatis harness. Tidak mencatat raw keyword, DSN, email/phone atau credential dalam evidence.
+Default suite tetap mock/fake dan runner/scenario existing di `tests/`. Real PostgreSQL verification memakai suite existing terpisah build tag `postgres`, tiga environment opt-in dan dedicated test database sesuai [harness](../../../../tests/integration/postgres/README.md). Tidak membaca env.yaml, memakai DB aplikasi/production, menjalankan Docker atau migration aplikasi. Fixture disposable meniru migration dalam namespace miliknya; schema-qualified helper harus dapat dipasang dalam namespace test tanpa fallback public. `pg_trgm` diprovision operator test, bukan dipasang otomatis harness. Tidak mencatat raw keyword, DSN, email/phone atau credential dalam evidence.
 
 ## Risks / Trade-offs
 
@@ -142,4 +142,4 @@ Evidence increment ini telah dijalankan; hasil aktual dan batasnya ada pada [evi
 | CKS-08 | Backend deliverable, grpc-auth | CKS-01..07 evidence | Targeted/default/vet/race relevant, clean scope diff dan command results | PASS (evidence) |
 | CKS-EXT-01 | Consumer/schema actual cutover, rest-orc/operator, Phase6 DEP-01 | Backend/schema gates + separate consumer change | Explicit keyword mode, actual deployed readiness/cursor reset/rollback; tidak dihitung sebagai pekerjaan backend increment | EXTERNAL / NOT RUN |
 
-Traceability bisnis mempertahankan [AC existing](../../../docs/user-management-spec.md#15-acceptance-criteria-dan-pengujian) dan [MVP full-method matrix](../../../docs/grpc-auth-mvp-spec.md). Local CKS IDs menambah acceptance pencarian; tidak mengganti makna AC/M atau menyatakan MVP/deployment selesai.
+Traceability bisnis mempertahankan [AC existing](../../../../docs/user-management-spec.md#15-acceptance-criteria-dan-pengujian) dan [MVP full-method matrix](../../../../docs/grpc-auth-mvp-spec.md). Local CKS IDs menambah acceptance pencarian; tidak mengganti makna AC/M atau menyatakan MVP/deployment selesai.

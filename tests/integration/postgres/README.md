@@ -88,6 +88,43 @@ Evidence menyertakan commit/module/PostgreSQL version, waktu, command tanpa
 secret dan expected/actual result. Database test belum tersedia membuat required
 PostgreSQL execution gates BLOCKED; mock/config tests tidak menggantikannya.
 
+## Baseline IAM sintetis (MVP 0)
+
+Pada database test khusus dengan tiga environment variable di atas:
+
+```sh
+rtk proxy go test -tags=postgres ./tests/integration/postgres -run '^TestPostgresIAMBaseline$' -count=1 -v
+```
+
+Test memakai schema disposable milik harness. Identitas database diperiksa
+sebelum membuat schema; `search_path` hanya schema fixture dan `pg_catalog`.
+DDL berasal dari `fixtures/schema.sql` yang dicocokkan dengan metadata baseline,
+bukan migration backfill legacy yang mengasumsikan tabel lama di `public`.
+Seed menggunakan `docs/sql/user-management/02_seed_catalog.sql` dengan
+pengalihan schema di salinan dalam memori. Synthetic roles dan akun hanya
+ditambahkan di schema fixture. Test memverifikasi katalog, flag sistem, Member, recovery admin,
+role numeric, assignment, dan audit/outbox seed, termasuk seed ulang tanpa efek.
+Cleanup hanya menghapus schema fixture; tidak ada data akun aplikasi yang disalin.
+
+Untuk uji REST berpasangan, tambahkan `GRPC_AUTH_TEST_REST_ORC_DIR` dengan
+path absolut checkout `rest-orc` dan jalankan `TestPostgresIAMREST`. Producer
+terdaftar memakai TLS pada port loopback ephemeral; proses REST hanya menerima
+alamat, CA tes, dan token layanan sintetis. DSN tetap di proses producer.
+Jalankan satu suite PostgreSQL per database test pada satu waktu: schema
+mengisolasi tabel, bukan advisory lock PostgreSQL.
+
+Untuk mode browser pada `TestPostgresIAMREST`, isi empat path absolut:
+`MVP0_IAM_BROWSER_CHROMIUM` (Chromium terpasang),
+`MVP0_IAM_BROWSER_PLAYWRIGHT` (`playwright/index.js`),
+`MVP0_IAM_BROWSER_CERT_FILE` (sertifikat loopback `localhost` yang sudah dipercaya),
+dan `MVP0_IAM_BROWSER_KEY_FILE` (file privat tanpa akses group/other). Jika semua
+kosong, test hanya menjalankan REST lewat HTTP. Sertifikat yang tidak dipercaya
+adalah blocker; jangan gunakan bypass atau ubah trust sistem.
+
+`TestPostgresIAMAuditHistory` mencakup halaman tanpa filter berisi audit seed
+baru, fixture histori IAM lama, dan audit runtime. Snapshot yang tidak cocok
+dengan format aman tetap ditolak tanpa hasil parsial.
+
 ## Login session producer
 
 `TestPostgresLoginProducer` menjalankan production Login assembly dengan actual

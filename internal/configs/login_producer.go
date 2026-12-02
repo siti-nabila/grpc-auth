@@ -30,6 +30,7 @@ type LoginProducer struct {
 	Limiter            *ratelimit.Store
 	SessionInterceptor grpc.UnaryServerInterceptor
 	RateInterceptor    grpc.UnaryServerInterceptor
+	credentialSlots    chan struct{}
 	auditFailures      atomic.Uint64
 }
 
@@ -45,14 +46,15 @@ func PrepareLoginProducer(ctx context.Context, security *LoginSecurity, db *sql.
 	}
 	cfg.EnableDebug = false // Candidate reads contain password hashes as well.
 	provider := database.NewTransactionProvider(db, d, cfg)
-	p := &LoginProducer{Metrics: telemetry.NewStore()}
+	// ponytail: two slots match the measured local memory budget; remeasure before raising capacity.
+	p := &LoginProducer{Metrics: telemetry.NewStore(), credentialSlots: make(chan struct{}, 2)}
 	service, err := authfeature.NewSessionLoginService(authfeature.SessionLoginDependencies{
 		Transactions: provider, Candidate: reader.NewLoginAccountReader(orm.NewSqlQueryAdapter(ctx, db, d, cfg)), Bind: func(tx domain.Transaction) authfeature.LoginRepositories {
 			r := authfeature.BindLoginRepositories(tx)
 			r.Audit = observeRequiredAudit(r.Audit, p.Metrics)
 			return r
 		},
-		VerifyPassword: authfeature.VerifyLoginPassword, Issue: security.Issuer.Issue, Now: now,
+		CredentialSlots: p.credentialSlots, VerifyPassword: authfeature.VerifyLoginPassword, Issue: security.Issuer.Issue, Now: now,
 		Credentials: func() (authfeature.InitialCredentials, error) { return authfeature.GenerateInitialCredentials(entropy) },
 		RecordFailure: func(ctx context.Context, r domain.AuditRequest) error {
 			return authfeature.RecordFailedLogin(ctx, provider, r)

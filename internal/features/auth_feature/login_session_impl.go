@@ -32,6 +32,7 @@ type SessionLoginDependencies struct {
 	Transactions        domain.TransactionProvider
 	Candidate           domain.LoginAccountReader
 	Bind                func(domain.Transaction) LoginRepositories
+	CredentialSlots     chan struct{}
 	VerifyPassword      func(string, string) (bool, error)
 	Issue               func(jwt.AccessIssue) (jwt.IssuedAccess, error)
 	Credentials         func() (InitialCredentials, error)

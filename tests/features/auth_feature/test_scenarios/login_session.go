@@ -26,7 +26,7 @@ func SessionLogin() []testutils.Scenario {
 }
 
 func loginSessionMatrix(t *testing.T) {
-	for _, kind := range []string{"success", "restricted", "invalid", "unverified", "cancelled", "candidate", "unknown", "PENDING", "SUSPENDED", "DEACTIVATED", "deleted", "verify", "mismatch", "entropy", "begin", "busy", "lock", "locked", "disappeared", "changed hash", "changed status", "changed version", "changed auth version", "changed restricted", "session", "refresh", "audit", "sign", "empty token", "commit", "panic session", "cancel session", "audit failure", "audit panic"} {
+	for _, kind := range []string{"success", "restricted", "producer compatibility", "legacy multibyte", "invalid", "unverified", "cancelled", "candidate", "unknown", "PENDING", "SUSPENDED", "DEACTIVATED", "deleted", "verify", "mismatch", "entropy", "begin", "busy", "lock", "locked", "disappeared", "changed hash", "changed status", "changed version", "changed auth version", "changed restricted", "session", "refresh", "audit", "sign", "empty token", "commit", "panic session", "cancel session", "audit failure", "audit panic"} {
 		t.Run(kind, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(callerContext(t))
 			defer cancel()
@@ -44,6 +44,28 @@ func loginSessionMatrix(t *testing.T) {
 				return nil
 			}
 			a := domain.LoginAccount{ID: 42, Email: "member@example.com", Password: "test-only-hash", Status: "ACTIVE", AuthVersion: 3, Version: 4, MustChangePassword: kind == "restricted"}
+			password := "secret12"
+			switch kind {
+			case "producer compatibility":
+				a.Email, password, a.MustChangePassword = "ana+ops@example.test", strings.Repeat("界", 20), true
+				status := types.UserActive
+				if err := (domain.CreateUserInput{Email: a.Email, Password: password, Name: "Ana", Status: &status, Key: "compat"}).Validate(); err != nil {
+					t.Fatal(err)
+				}
+			case "legacy multibyte":
+				password = "界界"
+				req := domain.AuthRequest{Email: a.Email, Password: password}
+				if err := req.Validate(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if kind == "producer compatibility" || kind == "legacy multibyte" {
+				var err error
+				a.Password, err = authfeature.DefaultArgon2Config().HashPassword(password)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
 			if kind == "PENDING" || kind == "SUSPENDED" || kind == "DEACTIVATED" {
 				a.Status = types.UserStatus(kind)
 			}
@@ -87,9 +109,14 @@ func loginSessionMatrix(t *testing.T) {
 					}
 					return a, nil
 				}},
-				VerifyPassword: func(hash, password string) (bool, error) {
-					if password != "secret12" || hash != a.Password {
+				VerifyPassword: func(hash, raw string) (bool, error) {
+					dummy := kind == "unknown" || !a.DeletedAt.Time.IsZero() || a.Status != types.UserActive
+					if raw != password || (!dummy && hash != a.Password) || (dummy && hash == a.Password) {
 						t.Fatal("password arguments")
+					}
+					if dummy || kind == "producer compatibility" || kind == "legacy multibyte" {
+						tx.Record("verify")
+						return authfeature.VerifyLoginPassword(hash, raw)
 					}
 					return kind != "mismatch" && kind != "audit failure" && kind != "audit panic", step("verify")
 				},
@@ -185,7 +212,7 @@ func loginSessionMatrix(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			req := domain.AuthRequest{Email: " MEMBER@example.com ", Password: "secret12"}
+			req := domain.AuthRequest{Email: " " + strings.ToUpper(a.Email) + " ", Password: password}
 			if kind == "invalid" {
 				req.Email = "bad"
 			}
@@ -194,7 +221,7 @@ func loginSessionMatrix(t *testing.T) {
 			}
 			res, err := s.Login(ctx, req)
 			full := []string{"candidate", "verify", "entropy", "begin", "lock:auth:user:42", "lock:auth:session:" + c.SessionID, "bind", "locked", "session", "refresh", "audit", "sign", "commit"}
-			stops := map[string]int{"invalid": 0, "unverified": 0, "cancelled": 0, "candidate": 1, "unknown": 1, "PENDING": 1, "SUSPENDED": 1, "DEACTIVATED": 1, "deleted": 1, "verify": 2, "mismatch": 2, "audit failure": 2, "audit panic": 2, "entropy": 3, "begin": 4, "busy": 5, "lock": 5, "locked": 8, "disappeared": 8, "changed hash": 8, "changed status": 8, "changed version": 8, "changed auth version": 8, "changed restricted": 8, "session": 9, "panic session": 9, "cancel session": 9, "refresh": 10, "audit": 11, "sign": 12, "empty token": 12, "commit": 13}
+			stops := map[string]int{"invalid": 0, "unverified": 0, "cancelled": 0, "candidate": 1, "unknown": 2, "PENDING": 2, "SUSPENDED": 2, "DEACTIVATED": 2, "deleted": 2, "verify": 2, "mismatch": 2, "audit failure": 2, "audit panic": 2, "entropy": 3, "begin": 4, "busy": 5, "lock": 5, "locked": 8, "disappeared": 8, "changed hash": 8, "changed status": 8, "changed version": 8, "changed auth version": 8, "changed restricted": 8, "session": 9, "panic session": 9, "cancel session": 9, "refresh": 10, "audit": 11, "sign": 12, "empty token": 12, "commit": 13}
 			want := append([]string{}, full...)
 			if n, ok := stops[kind]; ok {
 				want = append([]string{}, full[:n]...)
@@ -212,8 +239,8 @@ func loginSessionMatrix(t *testing.T) {
 			if !reflect.DeepEqual(tx.Calls, want) && !(len(tx.Calls) == 0 && len(want) == 0) {
 				t.Fatalf("calls %v want %v", tx.Calls, want)
 			}
-			if kind == "success" || kind == "restricted" {
-				if err != nil || res == nil || res.AccessToken == "" || res.RefreshToken != c.RefreshToken || res.MustChangePassword != (kind == "restricted") || !res.AccessExpiresAt.Equal(fixtures.ServiceTime.Add(15*time.Minute)) {
+			if kind == "success" || kind == "restricted" || kind == "producer compatibility" || kind == "legacy multibyte" {
+				if err != nil || res == nil || res.AccessToken == "" || res.RefreshToken != c.RefreshToken || res.MustChangePassword != a.MustChangePassword || !res.AccessExpiresAt.Equal(fixtures.ServiceTime.Add(15*time.Minute)) {
 					t.Fatal("success result", err)
 				}
 			} else {

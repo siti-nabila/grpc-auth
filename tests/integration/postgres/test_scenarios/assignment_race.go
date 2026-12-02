@@ -5,6 +5,7 @@ package test_scenarios
 import (
 	"context"
 	"errors"
+	rolev1 "github.com/siti-nabila/api-contracts/pb/role/v1"
 	userv1 "github.com/siti-nabila/api-contracts/pb/user/v1"
 	applicationerrors "github.com/siti-nabila/api-contracts/pkg/dictionary/application"
 	"github.com/siti-nabila/api-contracts/pkg/dictionary/auth"
@@ -43,7 +44,7 @@ func postgresAssignmentContention(t *testing.T) {
 			h := newAssignmentHarness(t)
 			before := assignmentCredentialState(t, h)
 			method := userv1.UserService_GrantUserRoles_FullMethodName
-			id := uint64(6)
+			id := uint64(7) // IAM reader: contention includes the delegation check.
 			if command == "revoke" {
 				method = userv1.UserService_RevokeUserRoles_FullMethodName
 				id = 3
@@ -94,6 +95,13 @@ func postgresAssignmentContention(t *testing.T) {
 				t.Fatal("same backend")
 			}
 			probe.Rollback()
+			if command == "grant" {
+				mappingActor := managementPrincipal(t, h.managementHarness, h.admin.Token, rolev1.RoleService_ReplaceRolePermissions_FullMethodName)
+				mapping := domain.ReplaceRolePermissionsInput{RoleID: id, ExpectedVersion: 1, Permissions: &domain.PermissionSet{}, Reason: "Concurrent mapping removal", Key: "mapping-contender"}
+				if r, err := roleService(t, roleDeps(h)).ReplaceRolePermissions(mappingActor, mapping); r != nil || !errors.Is(err, roleerrors.ErrResourceBusy) {
+					t.Fatal("IAM mapping write escaped the in-flight grant lock", err)
+				}
+			}
 			for _, key := range []string{"same-key", "different-key"} {
 				input.Key = key
 				if r, e := call(second); r != nil || !errors.Is(e, usererrors.ErrResourceBusy) {
@@ -187,7 +195,7 @@ func (p *assignmentBeginBarrier) Begin(c context.Context) (domain.Transaction, e
 }
 
 func postgresAssignmentRecheck(t *testing.T) {
-	for _, change := range []string{"generation", "session", "status", "permission", "assignment", "actor role", "actor app", "target role", "target app", "target access"} {
+	for _, change := range []string{"generation", "session", "status", "permission", "delegated permission", "assignment", "actor role", "actor app", "target role", "target app", "target access"} {
 		t.Run(change, func(t *testing.T) {
 			h := newAssignmentHarness(t)
 			actor := managementPrincipal(t, h.managementHarness, h.admin.Token, userv1.UserService_GrantUserRoles_FullMethodName)
@@ -197,9 +205,13 @@ func postgresAssignmentRecheck(t *testing.T) {
 				input.RoleIDs = []uint64{6}
 				saved = false
 			}
+			service := assignmentService(t, assignmentDeps(h))
+			var original *domain.SafeCommandResult
 			if saved {
-				if _, e := assignmentService(t, assignmentDeps(h)).GrantUserRoles(actor, input); e != nil {
-					t.Fatal(e)
+				var err error
+				original, err = service.GrantUserRoles(actor, input)
+				if err != nil {
+					t.Fatal(err)
 				}
 			}
 			d := assignmentDeps(h)
@@ -223,6 +235,9 @@ func postgresAssignmentRecheck(t *testing.T) {
 				t.Fatal("recheck deadline")
 			}
 			query := map[string]string{"generation": "UPDATE auth SET auth_version=auth_version+1 WHERE id=1", "session": "UPDATE sessions SET status='REVOKED',revoked_at=created_at,revoke_reason='Controlled revocation' WHERE user_id=1", "status": "UPDATE auth SET status='SUSPENDED' WHERE id=1", "permission": "UPDATE role_permissions SET deleted_at=CURRENT_TIMESTAMP WHERE role_id=2 AND permission_id IN(SELECT id FROM permissions WHERE code='iam.user.role.grant')", "assignment": "UPDATE user_role SET status='REVOKED',revoked_at=CURRENT_TIMESTAMP,revoke_reason='Controlled revocation' WHERE user_id=1 AND role_id=2", "actor role": "UPDATE role SET status='DISABLED' WHERE id=2", "actor app": "UPDATE applications SET status='DISABLED' WHERE id=1", "target role": "UPDATE role SET status='DISABLED' WHERE id=6", "target app": "UPDATE applications SET status='DISABLED' WHERE id=2", "target access": "UPDATE user_application_access SET status='REVOKED',revoked_at=CURRENT_TIMESTAMP,revoke_reason='Controlled fixture revocation' WHERE user_id=2 AND application_id=2"}[change]
+			if change == "delegated permission" {
+				query = "UPDATE role_permissions SET deleted_at=CURRENT_TIMESTAMP WHERE role_id=2 AND permission_id IN(SELECT id FROM permissions WHERE code='iam.user.read')"
+			}
 			conn, e := h.f.DB.Conn(actor)
 			if e != nil {
 				t.Fatal(e)
@@ -239,6 +254,18 @@ func postgresAssignmentRecheck(t *testing.T) {
 			unblock()
 			result := waitManagement(t, actor, done)
 			finished = true
+			if change == "delegated permission" {
+				if result.e != nil || !equalRoleResult(result.r, original) || after != managementBusinessState(t, h.managementHarness) {
+					t.Fatal("loss of delegated permission changed retained replay", result.e)
+				}
+				fresh := input
+				fresh.UserID, fresh.Key = 1, "fresh-self-grant"
+				if r, err := service.GrantUserRoles(actor, fresh); r != nil || !errors.Is(err, common.ErrForbidden) || after != managementBusinessState(t, h.managementHarness) {
+					t.Fatal("fresh delegation after permission loss was not denied atomically", err)
+				}
+				assertAssignmentLockReuse(t, h)
+				return
+			}
 			want := error(common.ErrForbidden)
 			if change == "generation" || change == "session" || change == "status" {
 				want = auth.ErrInvalidSession
@@ -379,6 +406,8 @@ func postgresAssignmentAdminErrors(t *testing.T) {
 		t.Fatal(e)
 	}
 	before := managementBusinessState(t, h.managementHarness)
+	_, e = h.users.ChangeUserStatus(h.actor("self-inactivation"), &userv1.ChangeUserStatusRequest{UserId: 1, ExpectedUserVersion: managementVersion(1), Status: managementStatus("SUSPENDED"), Reason: "Controlled self-inactivation"})
+	assertManagementCatalog(t, e, codes.PermissionDenied, usererrors.ErrSelfInactivationForbidden.Key())
 	_, e = h.users.RevokeUserRoles(h.actor("self-noop"), assignmentRevoke(1, 1, 2))
 	assertManagementCatalog(t, e, codes.PermissionDenied, usererrors.ErrSelfAdminRoleRevokeForbidden.Key())
 	_, e = h.users.RevokeUserRoles(h.actor("last"), assignmentRevoke(2, 1, 2))

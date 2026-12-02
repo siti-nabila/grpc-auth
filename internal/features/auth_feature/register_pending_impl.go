@@ -28,11 +28,12 @@ type PendingRegistrationRepositories struct {
 	Outbox  domain.OutboxWriter
 }
 type PendingRegistrationDependencies struct {
-	Transactions domain.TransactionProvider
-	Bind         func(domain.Transaction) PendingRegistrationRepositories
-	HashPassword func(string) (string, error)
-	Now          func() time.Time
-	EventID      func() (string, error)
+	Transactions    domain.TransactionProvider
+	Bind            func(domain.Transaction) PendingRegistrationRepositories
+	CredentialSlots chan struct{}
+	HashPassword    func(string) (string, error)
+	Now             func() time.Time
+	EventID         func() (string, error)
 }
 type pendingRegistrationService struct {
 	deps PendingRegistrationDependencies

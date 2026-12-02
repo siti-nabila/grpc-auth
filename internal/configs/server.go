@@ -10,6 +10,7 @@ import (
 	"sort"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/siti-nabila/api-contracts/pkg/grpcerror"
 	"github.com/siti-nabila/api-contracts/pkg/grpcerror/mapping"
@@ -21,6 +22,8 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/keepalive"
 )
+
+const rpcDrainTimeout = 5 * time.Second
 
 type (
 	GRPCServerClient struct {
@@ -65,6 +68,7 @@ func NewGRPCServer(cfg *AppConfig, pipeline ServerPipeline) (*GRPCServerClient, 
 	}
 	opts := []grpc.ServerOption{
 		grpc.Creds(credentials.NewTLS(tlsConfig)),
+		grpc.WaitForHandlers(true),
 		grpc.ConnectionTimeout(cfg.Timeout),
 		grpc.KeepaliveParams(keepalive.ServerParameters{
 			MaxConnectionIdle: cfg.KeepAliveIdle,
@@ -159,11 +163,21 @@ func (s *GRPCServerClient) Start() error {
 }
 
 func (s *GRPCServerClient) GracefulStop() {
-	s.stop.Do(func() { s.Server.GracefulStop(); s.closeResources() })
+	forced := make(chan struct{})
+	timer := time.AfterFunc(rpcDrainTimeout, func() {
+		defer close(forced)
+		s.Server.Stop()
+	})
+	s.Server.GracefulStop()
+	if !timer.Stop() {
+		<-forced
+	}
+	s.stop.Do(s.closeResources)
 }
 
 func (s *GRPCServerClient) Stop() {
-	s.stop.Do(func() { s.Server.Stop(); s.closeResources() })
+	s.Server.Stop()
+	s.stop.Do(s.closeResources)
 }
 
 func (s *GRPCServerClient) closeResources() {

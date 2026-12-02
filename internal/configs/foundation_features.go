@@ -25,14 +25,14 @@ func prepareApplicationAccess(provider *database.TransactionProvider, metrics *t
 	return handler.NewApplicationAccessHandler(service)
 }
 
-func prepareRegistration(provider *database.TransactionProvider, metrics *telemetry.Store, now func() time.Time, eventID func() (string, error)) (*handler.PendingRegistrationHandler, error) {
+func prepareRegistration(provider *database.TransactionProvider, metrics *telemetry.Store, slots chan struct{}, now func() time.Time, eventID func() (string, error)) (*handler.PendingRegistrationHandler, error) {
 	registration, err := authfeature.NewPendingRegistrationService(authfeature.PendingRegistrationDependencies{
 		Transactions: provider, Bind: func(tx domain.Transaction) authfeature.PendingRegistrationRepositories {
 			r := authfeature.BindPendingRegistrationRepositories(tx)
 			r.Audit = observeRequiredAudit(r.Audit, metrics)
 			return r
 		},
-		HashPassword: authfeature.DefaultArgon2Config().HashPassword, Now: now, EventID: eventID,
+		CredentialSlots: slots, HashPassword: authfeature.DefaultArgon2Config().HashPassword, Now: now, EventID: eventID,
 	})
 	if err != nil {
 		return nil, err
@@ -62,12 +62,12 @@ func prepareProfile(provider *database.TransactionProvider, metrics *telemetry.S
 	return profileHandler, nil
 }
 
-func prepareUserManagement(provider *database.TransactionProvider, metrics *telemetry.Store, fingerprinter *common.Fingerprinter, now func() time.Time, eventID func() (string, error)) (*handler.UserManagementHandler, error) {
+func prepareUserManagement(provider *database.TransactionProvider, metrics *telemetry.Store, slots chan struct{}, fingerprinter *common.Fingerprinter, now func() time.Time, eventID func() (string, error)) (*handler.UserManagementHandler, error) {
 	management, err := user.NewManagementService(user.ManagementDependencies{Transactions: provider, Bind: func(tx domain.Transaction) user.ManagementRepositories {
 		r := user.BindManagementRepositories(tx)
 		r.Audit = observeRequiredAudit(r.Audit, metrics)
 		return r
-	}, Fingerprinter: fingerprinter, HashPassword: authfeature.DefaultArgon2Config().HashPassword, Now: now, EventID: eventID})
+	}, Fingerprinter: fingerprinter, CredentialSlots: slots, HashPassword: authfeature.DefaultArgon2Config().HashPassword, Now: now, EventID: eventID})
 	if err != nil {
 		return nil, err
 	}

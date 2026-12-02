@@ -1,13 +1,11 @@
 package logger
 
 import (
+	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
-	"time"
 
-	rotatelogs "github.com/lestrrat-go/file-rotatelogs"
 	"github.com/sirupsen/logrus"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
@@ -27,69 +25,71 @@ const (
 )
 
 var (
-	Logs *Loggers
+	Logs     *Loggers
+	logFiles [2]*lumberjack.Logger
 )
 
 func InitLog(modes ...LoggerMode) error {
-
-	// 1. cek folder, kalau tidak ada → buat
-	if _, err := os.Stat(dirLog); os.IsNotExist(err) {
-		if err := os.MkdirAll(dirLog, 0755); err != nil {
-			return fmt.Errorf("failed create logs dir: %w", err)
-		}
-	}
-
-	// 2. Writer with timestamp filename
-	httpWriter, err := prepareWriter(filepath.Join(dirLog, "http"))
-	if err != nil {
-		return err
-	}
-
-	dbWriter, err := prepareWriter(filepath.Join(dirLog, "db"))
-	if err != nil {
-		return err
-	}
-	var format = "text"
+	format := string(TextMode)
 	for _, mode := range modes {
-		switch mode {
-		case JSONMode:
-			format = "json"
+		if mode == JSONMode {
+			format = string(JSONMode)
+			break
 		}
-
 	}
-
-	// 4. Buat logger langsung dari NewLogger()
-	httpLogger := NewLogger(format, httpWriter, true)
-	dbLogger := NewLogger(format, dbWriter, true)
-
-	Logs = &Loggers{
-		HTTP: httpLogger,
-		DB:   dbLogger,
-	}
-
-	return nil
-
+	return InitLogFormats(format, format)
 }
 
-func prepareWriter(prefix string) (io.Writer, error) {
-
-	// ROTATE PER HARI
-	rotateWriter, err := rotatelogs.New(
-		prefix+"-%Y-%m-%d.log",
-		rotatelogs.WithRotationTime(24*time.Hour),
-		rotatelogs.WithRotationCount(30),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("failed create rotate logs: %w", err)
+// InitLogFormats configures the two loggers independently. stdout is a legacy
+// alias for text formatting. Both formats continue to use the existing sinks.
+func InitLogFormats(httpMode, dbMode string) error {
+	for _, mode := range []string{httpMode, dbMode} {
+		switch LoggerMode(mode) {
+		case "", "stdout", TextMode, JSONMode:
+		default:
+			return fmt.Errorf("unsupported logger format; expected text or json")
+		}
 	}
 
-	// LUMBERJACK SEBAGAI POST-PROCESS (compress, max size)
-	lumberWriter := &lumberjack.Logger{
-		Filename:   prefix + ".log", // base file
-		MaxSize:    20,              // MB
-		MaxAge:     30,              // days
+	path, err := filepath.Abs(dirLog)
+	if err != nil {
+		return fmt.Errorf("resolve log directory: %w", err)
+	}
+	if err := os.MkdirAll(path, 0755); err != nil {
+		return fmt.Errorf("create log directory: %w", err)
+	}
+	if err := CloseLog(); err != nil {
+		return err
+	}
+	logFiles = [2]*lumberjack.Logger{
+		newLogFile(filepath.Join(path, "http.log")),
+		newLogFile(filepath.Join(path, "db.log")),
+	}
+	Logs = &Loggers{
+		HTTP: NewLogger(httpMode, logFiles[0], true),
+		DB:   NewLogger(dbMode, logFiles[1], true),
+	}
+	return nil
+}
+
+// CloseLog closes the file handles after all log producers have stopped.
+func CloseLog() error {
+	var err error
+	for _, file := range logFiles {
+		if file != nil {
+			err = errors.Join(err, file.Close())
+		}
+	}
+	logFiles = [2]*lumberjack.Logger{}
+	return err
+}
+
+func newLogFile(name string) *lumberjack.Logger {
+	return &lumberjack.Logger{
+		Filename:   name,
+		MaxSize:    20, // MiB
+		MaxAge:     30, // days
 		MaxBackups: 10,
 		Compress:   true,
 	}
-	return io.MultiWriter(rotateWriter, lumberWriter), nil
 }

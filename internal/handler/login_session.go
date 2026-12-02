@@ -30,7 +30,7 @@ func (h *SessionLoginHandler) Login(ctx context.Context, input *userv1.AuthReque
 		return nil, common.ErrBadRequest
 	}
 	req := domain.AuthRequest{Email: strings.ToLower(strings.TrimSpace(input.Email)), Password: input.Password}
-	if err := req.Validate(); err != nil {
+	if err := req.ValidateLogin(); err != nil {
 		return nil, err
 	}
 	res, err := h.service.Login(ctx, req)

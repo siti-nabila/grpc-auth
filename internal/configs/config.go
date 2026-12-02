@@ -47,6 +47,16 @@ func run(appCfg *AppConfig) error {
 	if !ok || strings.ToLower(strings.TrimSpace(primary.Driver)) != "postgres" {
 		return fmt.Errorf("session foundation requires the primary user PostgreSQL configuration")
 	}
+	for _, cfg := range appCfg.Database {
+		if strings.EqualFold(strings.TrimSpace(cfg.Driver), "postgres") {
+			if err := cfg.ValidatePostgres(); err != nil {
+				return err
+			}
+		}
+	}
+	if err := logger.InitLogFormats(appCfg.Logger.HTTPMode, appCfg.Logger.DBMode); err != nil {
+		return fmt.Errorf("initialize logger: %w", err)
+	}
 	var opened []database.DbSource
 	var svr *GRPCServerClient
 	defer func() {
@@ -56,14 +66,10 @@ func run(appCfg *AppConfig) error {
 		for i := len(opened) - 1; i >= 0; i-- {
 			database.DBClose(opened[i])
 		}
+		if err := logger.CloseLog(); err != nil {
+			log.Print("close log files failed")
+		}
 	}()
-	// ===== Init Logger =====
-	if err := logger.InitLog(
-		logger.TextMode,
-		// logger.TextMode,
-	); err != nil {
-		return fmt.Errorf("initialize logger: %w", err)
-	}
 	logger.Logs.HTTP.Info("✅ HTTP Logger initialized")
 	logger.Logs.DB.Info("✅ DB Logger initialized")
 
@@ -81,7 +87,7 @@ func run(appCfg *AppConfig) error {
 			return err
 		}
 		opened = append(opened, src)
-		logger.Logs.DB.WithField("database name", dbName).Info("✅ DB connection established")
+		logger.Logs.DB.WithField("database name", dbName).Info("✅ DB pool configured")
 	}
 	foundation, err := PrepareFoundation(context.Background(), security, database.DBGetNativePool(database.UserDbSource), dialect.NewPostgres(), database.GetORMConfig(), time.Now, rand.Reader, fingerprinter)
 	if err != nil {

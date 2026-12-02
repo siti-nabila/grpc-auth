@@ -68,8 +68,12 @@ expected_user_version must be present and1..9223372036854775807. Exactly one
 nonblank idempotency-key metadata value, max200 characters, is mandatory.
 
 Grant requires ACTIVE target, ACTIVE registered roles/applications, and ACTIVE
-business application access. IAM needs no IAM access row; protected system role
-metadata does not prevent an authorized assignment. New pair becomes ACTIVE;
+business application access. IAM needs no IAM access row. In addition to
+`iam.user.role.grant`, the actor must hold every active mapping on each IAM role
+being newly activated, including self-targets and system roles. The producer
+checks the whole batch under ordered locks before writing. An unheld mapping
+returns PERMISSION_DENIED; existing active no-ops and non-IAM rules are unchanged.
+A new pair becomes ACTIVE;
 REVOKED pair reuses its ID with fresh grant source and cleared revocation fields;
 eligible ACTIVE pair is unchanged. No application access is created.
 

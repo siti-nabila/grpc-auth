@@ -39,12 +39,13 @@ type ManagementRepositories struct {
 }
 
 type ManagementDependencies struct {
-	Transactions  domain.TransactionProvider
-	Bind          func(domain.Transaction) ManagementRepositories
-	Fingerprinter *featurecommon.Fingerprinter
-	HashPassword  func(string) (string, error)
-	Now           func() time.Time
-	EventID       func() (string, error)
+	Transactions    domain.TransactionProvider
+	Bind            func(domain.Transaction) ManagementRepositories
+	Fingerprinter   *featurecommon.Fingerprinter
+	CredentialSlots chan struct{}
+	HashPassword    func(string) (string, error)
+	Now             func() time.Time
+	EventID         func() (string, error)
 }
 
 type managementService struct{ deps ManagementDependencies }

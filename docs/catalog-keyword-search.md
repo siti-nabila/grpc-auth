@@ -2,7 +2,7 @@
 
 Implementation contract for [the source plan](catalog-keyword-search-plan.md).
 Database verification and rollout status are tracked in
-[change evidence](../openspec/changes/catalog-keyword-search-plan/evidence.md).
+[change evidence](../openspec/changes/archive/2026-11-13-catalog-keyword-search-plan/evidence.md).
 
 | Full RPC | Permission | Projection / source key | Initial document |
 | --- | --- | --- | --- |
@@ -72,4 +72,4 @@ The initial regression proves those definitions in an owned fixture. On
 the additive catalog migration/backfill/indexes installed at the user's request.
 Existing users functions/triggers were verified unchanged; aggregate projection
 checks passed. Consumer cutover remains separate; see the operation record in
-the [evidence](../openspec/changes/catalog-keyword-search-plan/evidence.md).
+the [evidence](../openspec/changes/archive/2026-11-13-catalog-keyword-search-plan/evidence.md).

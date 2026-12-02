@@ -4,12 +4,15 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"net/netip"
+	"net/url"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	_ "github.com/godror/godror"
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
 )
 
 const (
@@ -26,6 +29,8 @@ type (
 		Name        string
 		Driver      string
 		ServiceName string
+		SSLMode     string
+		SSLRootCert string
 	}
 )
 
@@ -63,26 +68,65 @@ func DBConnectChecked(src DbSource) error {
 
 }
 
+// ValidatePostgres checks configuration without opening a pool or connection.
+func (c DBConfig) ValidatePostgres() error {
+	_, err := c.postgresConfig()
+	return err
+}
+
+func (c DBConfig) postgresConfig() (pq.Config, error) {
+	invalid := fmt.Errorf("invalid PostgreSQL configuration")
+	host := c.Host
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		host = host[1 : len(host)-1]
+	}
+	if host == "" || strings.Contains(host, ",") || c.Name == "" || c.User == "" {
+		return pq.Config{}, invalid
+	}
+
+	socket := filepath.IsAbs(host)
+	ip, _ := netip.ParseAddr(host)
+	local := socket || strings.EqualFold(host, "localhost") || ip.Unmap().IsLoopback()
+	mode := c.SSLMode
+	if mode == "" && local {
+		mode = "disable"
+	}
+	if !(mode == "verify-full" && !socket || mode == "disable" && local) {
+		return pq.Config{}, fmt.Errorf("PostgreSQL transport requires verify-full for remote TCP hosts")
+	}
+	opts := url.Values{"host": {host}, "port": {c.Port}, "dbname": {c.Name}, "sslmode": {mode}, "timezone": {"Asia/Jakarta"}}
+	if mode == "verify-full" {
+		root := c.SSLRootCert
+		if root == "" {
+			root = "system"
+		}
+		opts.Set("sslrootcert", root)
+	}
+	dsn := url.URL{Scheme: "postgres", User: url.UserPassword(c.User, c.Password), RawQuery: opts.Encode()}
+	cfg, err := pq.NewConfig(dsn.String())
+	if err != nil || cfg.Host != host || cfg.Hostaddr.IsValid() || len(cfg.Multi) != 0 || string(cfg.SSLMode) != mode {
+		return pq.Config{}, invalid
+	}
+	// lib/pq omits empty URL values; do not inherit PGPASSWORD in that case.
+	cfg.Password = c.Password
+	return cfg, nil
+}
+
 func openPostgresConnection(config DBConfig, src DbSource) error {
-	var (
-		dsn string
-	)
-	dsn = fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable timezone=Asia/Jakarta",
-		config.Host,
-		config.Port,
-		config.User,
-		config.Password,
-		config.Name,
-	)
-	db, err := sql.Open("postgres", dsn)
+	cfg, err := config.postgresConfig()
+	if err != nil {
+		return err
+	}
+	connector, err := pq.NewConnectorConfig(cfg)
 	if err != nil {
 		return fmt.Errorf("cannot open PostgreSQL pool")
 	}
+	db := sql.OpenDB(connector)
 	db.SetMaxOpenConns(25)
 	db.SetMaxIdleConns(25)
 	db.SetConnMaxLifetime(1 * time.Hour)
 	dbNatConnections[src] = db
-	fmt.Println("Connected to Postgres database:", src)
+	fmt.Println("Configured PostgreSQL pool:", src)
 	return nil
 }
 

@@ -94,14 +94,18 @@ func (s *changePasswordService) preparePassword(ctx context.Context, p sessions.
 	if !loginEligible(a) || a.ID != p.UserID() || a.AuthVersion != p.AuthVersion() {
 		return a, "", auth.ErrInvalidSession
 	}
-	valid, err := s.deps.VerifyPassword(a.Password, req.CurrentPassword)
+	valid, err := featurecommon.CredentialWork(ctx, s.deps.CredentialSlots, nil, func() (bool, error) {
+		return s.deps.VerifyPassword(a.Password, req.CurrentPassword)
+	})
 	if err != nil {
 		return a, "", featurecommon.DependencyError(err)
 	}
 	if !valid {
 		return a, "", auth.ErrPasswordMismatch
 	}
-	hash, err := s.deps.HashPassword(req.NewPassword)
+	hash, err := featurecommon.CredentialWork(ctx, s.deps.CredentialSlots, nil, func() (string, error) {
+		return s.deps.HashPassword(req.NewPassword)
+	})
 	if err != nil {
 		return a, "", featurecommon.DependencyError(err)
 	}

@@ -55,6 +55,17 @@ func (s *managementService) ReplaceRolePermissions(ctx context.Context, input do
 			if err != nil {
 				return domain.SafeCommandResult{}, err
 			}
+			if before.ApplicationCode == types.ApplicationIAM {
+				var added []string
+				for _, permission := range permissions {
+					if slices.Contains(changes.Inserted, permission.ID) || slices.Contains(changes.Restored, permission.ID) {
+						added = append(added, permission.Code)
+					}
+				}
+				if err = featurecommon.RequireDelegatedPermissions(ctx, r.Permissions, p.UserID(), added); err != nil {
+					return domain.SafeCommandResult{}, err
+				}
+			}
 			if err = r.Writer.ReplacePermissions(ctx, before.ID, changes, now); err != nil {
 				return domain.SafeCommandResult{}, featurecommon.DependencyError(err)
 			}

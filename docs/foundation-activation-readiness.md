@@ -94,3 +94,12 @@ with 36/37 describe the previous task allocation.
 User deferred rest-orc work. Full refresh/reuse/logout/password lifecycle,
 management RPCs and management idempotency remain follow-ups. RabbitMQ delivery
 is not needed for required pending outbox writes.
+
+## Database transport prerequisite
+
+For remote PostgreSQL TCP, configure `SSLMode: verify-full` and a trusted
+`SSLRootCert` CA file or the system trust store. Verify the deployed hostname
+against the certificate and exercise rejection of an untrusted CA. Loopback and
+Unix sockets retain the local development configuration. A rollback build must
+retain verified transport for remote PostgreSQL. Actual target verification
+remains part of Phase 6 DEP-01.

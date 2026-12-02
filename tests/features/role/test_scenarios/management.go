@@ -140,6 +140,7 @@ func roleManagementCase(t *testing.T, command, kind string) {
 	}
 	if kind == "IAM legacy" {
 		current.Code = "iam.legacy"
+		current.IsSystem = true
 		current.ApplicationCode = "iam"
 		current.ApplicationID = 1
 	}

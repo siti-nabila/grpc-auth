@@ -1,10 +1,10 @@
-# Spec Delta
+# catalog-search-projections Specification
 
 ## Purpose
 
 Menyediakan dokumen keyword catalog yang komposisi dan sinkronisasinya dimiliki database agar pencarian aman, konsisten, dan dapat diperluas tanpa perubahan binary grpc-auth.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Catalog keyword search uses database-owned documents
 
@@ -118,7 +118,7 @@ reported as an unresolved verification gate rather than implementation PASS.
 - **WHEN** wrapper definitions, dedicated test database or required performance results are unavailable
 - **THEN** the corresponding verification gate remains BLOCKED and source inspection or mock success does not mark it PASS
 
-Traceability: CKS-01..08 in [acceptance ledger](../../design.md#acceptance-ledger).
-Owner grpc-auth; prerequisites and evidence/status are recorded per criterion there.
-This increment extends M-05 and preserves AC-04/10/21/23/31/35 in
-[source acceptance criteria](../../../../../docs/user-management-spec.md#15-acceptance-criteria-dan-pengujian).
+Traceability: CKS-01..08 in the [acceptance ledger](../../changes/archive/2026-11-13-catalog-keyword-search-plan/design.md#acceptance-ledger)
+and [recorded verification evidence](../../changes/archive/2026-11-13-catalog-keyword-search-plan/evidence.md).
+Owner grpc-auth; extends M-05 and preserves AC-04/10/21/23/31/35 from the
+[source acceptance criteria](../../../docs/user-management-spec.md#15-acceptance-criteria-dan-pengujian).

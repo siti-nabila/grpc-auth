@@ -49,7 +49,7 @@ func prepareLifecycle(security *LoginSecurity, login *LoginProducer, provider do
 		r := authfeature.BindPasswordRepositories(tx)
 		r.Audit = observeRequiredAudit(r.Audit, login.Metrics)
 		return r
-	}, VerifyPassword: authfeature.VerifyLoginPassword, HashPassword: authfeature.DefaultArgon2Config().HashPassword, Now: now, EventID: eventID})
+	}, CredentialSlots: login.credentialSlots, VerifyPassword: authfeature.VerifyLoginPassword, HashPassword: authfeature.DefaultArgon2Config().HashPassword, Now: now, EventID: eventID})
 	if err != nil {
 		return nil, nil, nil, err
 	}

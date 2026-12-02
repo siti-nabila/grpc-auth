@@ -73,7 +73,7 @@ collection defaults.
 ListUserRoles SHALL accept PageQuery/PageMeta with page default1, limit default20
 and max100, next_cursor, application_code and repeated assignment statuses
 ACTIVE/REVOKED. Status values SHALL combine OR; categories and keyword SHALL
-combine AND. Unknown statuses/fields/modes SHALL return INVALID_ARGUMENT. Search
+combine AND. Unknown statuses/fields/modes SHALL return INVALID_ARGUMENT. Compatibility search
 SHALL use case-insensitive literal CONTAINS or PREFIX, default CONTAINS, trimmed
 keyword at most200 characters, with code/name/application_code fields and default
 code/name. Selected search fields SHALL combine OR. Percent and underscore SHALL
@@ -87,9 +87,28 @@ Total SHALL count unique matching assignments before cursor/limit, unaffected
 by permission mapping multiplicity. Cursor SHALL carry typed sort values/nulls
 and bind to full method, target user and normalized filters/search/sort.
 Malformed, cross-user, cross-method and mismatched cursors SHALL be rejected.
-ID-only mode SHALL also accept positive numeric last_id. Keyset continuation
+Compatibility ID-only mode SHALL also accept positive numeric last_id. Keyset continuation
 SHALL be deterministic on unchanged state; absent cursor with page>1 SHALL use
 the deterministic requested page. No snapshot across separate requests is promised.
+
+`/user.v1.UserService/ListUserRoles` SHALL additionally accept exactly
+`search.fields=["keyword"]` with explicit FULL_TEXT or FULL_TEXT_TRIGRAM, and
+SHALL apply the same validation, literal parser, empty-input and raw/normalized
+200-Unicode-character bounds as the keyword catalog path. Its initial document
+SHALL contain only the assigned role name, independently of the broader legacy
+search field set. FULL_TEXT SHALL require all plain-text tokens in the vector;
+FULL_TEXT_TRIGRAM SHALL match all token prefixes with AND OR a literal lexeme-text
+substring. Keyword SHALL NOT become a projection/sort field or combine with
+physical search fields. Query-bound opaque keyword cursors SHALL include target
+user, canonical keyword input, mode/field, full method, filters/sort and search
+semantics revision; numeric cursors SHALL be rejected on the new path. Existing
+legacy cursor encodings SHALL remain compatible. Keyword alternatives SHALL be
+grouped inside AND with the fixed target user_id, application and assignment
+status; another user's assignment SHALL never match through the text branch.
+The verified actor SHALL retain iam.user.read and existing service/TLS,
+ACTIVE nonrestricted session, snapshot, quota and error requirements. Search
+SHALL add no mutation, version, audit, outbox or idempotency side effect and
+SHALL NOT alter grant/revoke, effective-permission or application-access behavior.
 
 #### Scenario: Application and status filters combine with literal search
 - **WHEN** a caller selects application clm, ACTIVE/REVOKED statuses and a name keyword containing percent or underscore
@@ -104,10 +123,28 @@ the deterministic requested page. No snapshot across separate requests is promis
 - **THEN** INVALID_ARGUMENT returns without silently restarting or accepting caller SQL
 
 #### Scenario: Projection hides ordering values or the final page is empty
-- **WHEN** projection omits sort fields, numeric ID-only pagination is used or the page reaches the end
+- **WHEN** projection omits sort fields, compatibility numeric ID-only pagination is used or the page reaches the end
 - **THEN** id/role_id remain, hidden typed values sustain correct cursors, total remains pre-cursor and terminal next_cursor is empty
 
+#### Scenario: Role name search is isolated to the selected user
+- **WHEN** reviewer matches an assignment belonging only to user456 while the authorized request targets user123
+- **THEN** neither vector nor text matching returns user456 and the response retains user123 identity/version with an empty matching page
+
+#### Scenario: Assignment document excludes initial role code
+- **WHEN** a role name is Pemeriksa and its code is clm.reviewer
+- **THEN** keyword reviewer does not match the initial assignment document while legacy explicit code search remains supported
+
+#### Scenario: Active and revoked assignment names change together
+- **WHEN** a role rename commits and a new snapshot lists ACTIVE and REVOKED assignments using its new name
+- **THEN** both states match their refreshed documents while old-name-only documents do not persist and assignment status filters remain authoritative
+
+#### Scenario: Keyword assignment cursor has another target or numeric value
+- **WHEN** the new-path cursor belongs to another target or query/revision, or last_id is numeric
+- **THEN** INVALID_ARGUMENT returns and no cross-user continuation or unbound fallback occurs
+
 ### Requirement: Grant activates an eligible role set without creating application access
+
+For `/user.v1.UserService/GrantUserRoles`, each IAM role that would become ACTIVE for the target SHALL confer only permissions currently effective for the actor from registered active mappings; the actor SHALL also hold the existing exact command permission. Check the whole batch under existing ordered locks, including self-targets and system-role assignments, before any activation. An unheld entitlement SHALL return PERMISSION_DENIED without successful effects. Non-IAM delegation, already-active no-ops and authorized retained replay use existing rules.
 
 GrantUserRoles SHALL require a nonempty role_ids input of at most20 entries,
 deduplicate and sort valid positive INTEGER-compatible IDs as a set, trimmed
@@ -135,7 +172,7 @@ transitions; any effective batch SHALL increment user version once.
 
 #### Scenario: Administrator assigns a system IAM role
 - **WHEN** an actor with exact grant permission assigns an ACTIVE registered IAM role to an ACTIVE target without IAM application access
-- **THEN** assignment is allowed under ordinary batch/version rules without editing the protected role or creating app access
+- **THEN** assignment is allowed when the actor also holds every active mapping on the newly assigned IAM role, without editing the protected role or creating app access
 
 #### Scenario: Batch input or expected version is invalid
 - **WHEN** role_ids is empty, has more than20 submitted entries, contains invalid IDs, reason/key/presence is invalid or a new request has stale version
@@ -144,6 +181,10 @@ transitions; any effective batch SHALL increment user version once.
 #### Scenario: Concurrent requests grant the same pair
 - **WHEN** two physical connections grant the same target role using identical or different scoped keys
 - **THEN** ordered exclusion and unique-pair enforcement prevent duplicate assignments or batch events, and retries follow original replay or current version/no-op rules
+
+#### Scenario: Explicit grant would confer authority not held by actor
+- **WHEN** a valid actor holds the role grant key but an IAM role in the activation batch has a registered active permission the actor does not hold
+- **THEN** the entire new command is denied for the same reason for self or another target, with no assignment, version, success audit, outbox or keyed success changes.
 
 ### Requirement: Revoke changes only requested existing active assignments
 
@@ -272,3 +313,8 @@ AC-04..07/09/10/19/20/24..26/31/35 and M-05/07..11. Status implementasi C PASS m
 backend owner grpc-auth, contract owner api-contracts; publication and dedicated
 PostgreSQL required gates telah dijalankan PASS. [Tasks](../../changes/archive/2026-10-12-auth-user-role-assignment/tasks.md) define verification;
 planning/source inspection is not evidence of implementation PASS.
+
+Keyword search traceability: CKS-01/03/04/05 in the
+[acceptance ledger](../../changes/archive/2026-11-13-catalog-keyword-search-plan/design.md#acceptance-ledger)
+and [recorded verification evidence](../../changes/archive/2026-11-13-catalog-keyword-search-plan/evidence.md).
+Owner grpc-auth; AC-04/10/31/35 and M-05 remain in force.

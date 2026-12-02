@@ -16,11 +16,14 @@ type AssignmentService interface {
 }
 
 type AssignmentRepositories struct {
-	State       domain.SessionStateReader
-	Permissions domain.PermissionReader
-	Users       domain.SessionUserReader
-	Policy      domain.ManagementPolicyReader
-	Assignments domain.UserRoleAssignmentReader
+	State        domain.SessionStateReader
+	Permissions  domain.PermissionReader
+	Users        domain.SessionUserReader
+	Policy       domain.ManagementPolicyReader
+	Assignments  domain.UserRoleAssignmentReader
+	RoleMappings interface {
+		RolePermissions(context.Context, uint64) ([]domain.PermissionItem, error)
+	}
 	Mutation    domain.UserRoleAssignmentWriter
 	Idempotency domain.IdempotencyStore
 	Audit       domain.AuditWriter
@@ -45,7 +48,7 @@ func NewAssignmentService(d AssignmentDependencies) (AssignmentService, error) {
 }
 
 func BindAssignmentRepositories(tx domain.Transaction) AssignmentRepositories {
-	return AssignmentRepositories{State: reader.NewSessionStateReader(tx), Permissions: reader.NewPermissionReader(tx), Users: reader.NewSessionUserReader(tx), Policy: reader.NewManagementPolicyReader(tx), Assignments: reader.NewUserRoleAssignmentReader(tx), Mutation: writer.NewUserRoleAssignmentWriter(tx), Idempotency: writer.NewIdempotencyStore(tx), Audit: writer.NewAuditWriter(tx), Outbox: writer.NewOutboxWriter(tx)}
+	return AssignmentRepositories{State: reader.NewSessionStateReader(tx), Permissions: reader.NewPermissionReader(tx), Users: reader.NewSessionUserReader(tx), Policy: reader.NewManagementPolicyReader(tx), Assignments: reader.NewUserRoleAssignmentReader(tx), RoleMappings: reader.NewRoleManagementReader(tx), Mutation: writer.NewUserRoleAssignmentWriter(tx), Idempotency: writer.NewIdempotencyStore(tx), Audit: writer.NewAuditWriter(tx), Outbox: writer.NewOutboxWriter(tx)}
 }
 
 func (r AssignmentRepositories) complete() bool {

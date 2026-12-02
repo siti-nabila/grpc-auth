@@ -2,7 +2,7 @@
 
 ## Why
 
-Pencarian catalog saat ini memakai `ILIKE` pada field bisnis sehingga belum mendukung dokumen keyword full-text yang komposisinya dikelola database. Ketentuan [catalog-keyword-search-plan](../../../docs/catalog-keyword-search-plan.md) menyatukan pencarian role, permission, application, dan assignment role user tanpa membuat frontend mengetahui kolom sumber.
+Pencarian catalog saat ini memakai `ILIKE` pada field bisnis sehingga belum mendukung dokumen keyword full-text yang komposisinya dikelola database. Ketentuan [catalog-keyword-search-plan](../../../../docs/catalog-keyword-search-plan.md) menyatukan pencarian role, permission, application, dan assignment role user tanpa membuat frontend mengetahui kolom sumber.
 
 ## What Changes
 

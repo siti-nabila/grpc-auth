@@ -25,6 +25,19 @@ func (s *managementService) ChangeRoleStatus(ctx context.Context, input domain.C
 		after := before
 		after.Status = *input.Status
 		changed := after.Status != before.Status
+		if changed && after.Status == types.RoleActive && before.ApplicationCode == types.ApplicationIAM {
+			mapped, err := r.Roles.RolePermissions(ctx, before.ID)
+			if err != nil {
+				return domain.SafeCommandResult{}, featurecommon.DependencyError(err)
+			}
+			codes, err := featurecommon.IAMMappingCodes(mapped, before.ApplicationID)
+			if err != nil {
+				return domain.SafeCommandResult{}, err
+			}
+			if err = featurecommon.RequireDelegatedPermissions(ctx, r.Permissions, p.UserID(), codes); err != nil {
+				return domain.SafeCommandResult{}, err
+			}
+		}
 		if changed {
 			if err = advanceRole(ctx, r, &after, input.ExpectedVersion, now); err != nil {
 				return domain.SafeCommandResult{}, err

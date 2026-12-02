@@ -82,6 +82,10 @@ commit security revocation/audit/outbox sebelum denial juga tidak boleh direkam
 dua kali oleh interceptor. Pengecualian commit-before-denial tersebut tidak
 berlaku untuk error bisnis lainnya.
 
+Login dan current_password pada ChangePassword menerima kredensial yang
+sudah didukung producer Register atau CreateUser. Password selalu diverifikasi
+dengan byte asli. Aturan new_password tetap 6–50 byte.
+
 ## RefreshSession
 
 RefreshService membaca digest SHA-256 dari opaque token dalam encoding Login.
@@ -329,3 +333,21 @@ trusted client IP dan storage cookie/token, single-flight refresh, RetryInfo,
 login ulang setelah password/global invalidation. Backend tests tidak membuktikan
 actual rest-orc client atau kesiapan deployment. Tidak ada migration aplikasi,
 cutover, broker, REST/frontend atau role/application CRUD pada increment ini.
+
+## Operational limits
+
+Register, Login, CreateUser and ChangePassword share two concurrent Argon2
+operations per service process. Pretransaction wait respects the request context.
+CreateUser returns RESOURCE_BUSY if hashing capacity is occupied after the
+keyed replay check. A successful keyed replay performs no new hash.
+
+Unknown and ineligible Login accounts perform verification work using the same
+Argon2 settings before returning the generic denial. The memory measurement
+uses the local fixture environment. Remeasure in the deployment environment
+before increasing concurrency.
+
+ListUsers treats search punctuation as text input and keeps the full-text
+prefix and literal substring paths for existing email, name and phone searches.
+RPC shutdown drains in-flight requests for up to five seconds before canceling
+remaining transports. Handler cleanup and synchronous telemetry writes still
+finish before their resources close.

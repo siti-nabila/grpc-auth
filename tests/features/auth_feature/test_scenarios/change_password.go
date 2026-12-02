@@ -33,7 +33,7 @@ func ChangePassword() []testutils.Scenario {
 func passwordMatrix(t *testing.T) {
 	other := "00000000-0000-0000-0000-000000000001"
 	path := []string{"candidate", "verify", "hash", "begin", "lock:auth:user:42", "bind", "ids", "lock:auth:session:" + other, "lock:auth:session:" + fixtures.SessionID, "state", "account", "password", "sessions", "refresh", "password audit", "global audit", "event-id", "outbox", "commit"}
-	cases := []string{"success", "restricted", "wrong password", "foreign candidate", "missing candidate", "inactive candidate", "stale candidate", "stale account", "foreign account", "missing account", "stale session", "zero password", "zero sessions", "invalid IDs", "incomplete", "overflow", "empty hash", "long hash", "missing principal", "missing caller", "busy", "error:lock", "error:begin", "error:commit"}
+	cases := []string{"success", "restricted", "multibyte current", "wrong password", "foreign candidate", "missing candidate", "inactive candidate", "stale candidate", "stale account", "foreign account", "missing account", "stale session", "zero password", "zero sessions", "invalid IDs", "incomplete", "overflow", "empty hash", "long hash", "missing principal", "missing caller", "busy", "error:lock", "error:begin", "error:commit"}
 	for _, stage := range path {
 		if stage != "begin" && stage != "bind" && stage != "commit" && !strings.HasPrefix(stage, "lock:") {
 			for _, fail := range []string{"error", "panic", "cancel"} {
@@ -92,6 +92,15 @@ func passwordMatrix(t *testing.T) {
 				tx.CommitError = cause
 			}
 			a := domain.LoginAccount{ID: 42, Email: "fixture@example.test", Password: "saved-private-hash", Status: types.UserActive, AuthVersion: 3, Version: state.UserVersion, MustChangePassword: state.MustChangePassword}
+			current := "secret12"
+			if kind == "multibyte current" {
+				current = strings.Repeat("界", 20)
+				var err error
+				a.Password, err = authfeature.DefaultArgon2Config().HashPassword(current)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
 			account := func(stage string) mocks.LoginAccountReader {
 				return mocks.LoginAccountReader{ID: func(got context.Context, id uint64) (domain.LoginAccount, error) {
 					if got != ctx || id != 42 {
@@ -127,8 +136,12 @@ func passwordMatrix(t *testing.T) {
 				}}
 			}
 			d := authfeature.PasswordDependencies{Transactions: provider, Candidate: account("candidate"), Now: func() time.Time { return fixtures.ServiceTime }, EventID: func() (string, error) { return fixtures.AccessTokenID, step("event-id") }, VerifyPassword: func(saved, raw string) (bool, error) {
-				if saved != a.Password || raw != "secret12" {
+				if saved != a.Password || raw != current {
 					t.Fatal("password proof arguments")
+				}
+				if kind == "multibyte current" {
+					tx.Record("verify")
+					return authfeature.VerifyLoginPassword(saved, raw)
 				}
 				return kind != "wrong password", step("verify")
 			}, HashPassword: func(raw string) (string, error) {
@@ -228,7 +241,7 @@ func passwordMatrix(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			res, err := svc.ChangePassword(ctx, domain.ChangePasswordInput{CurrentPassword: "secret12", NewPassword: "new-secret12"})
+			res, err := svc.ChangePassword(ctx, domain.ChangePasswordInput{CurrentPassword: current, NewPassword: "new-secret12"})
 			stop := map[string]string{"wrong password": "verify", "foreign candidate": "candidate", "missing candidate": "candidate", "inactive candidate": "candidate", "stale candidate": "candidate", "stale account": "account", "foreign account": "account", "missing account": "account", "stale session": "state", "zero password": "password", "zero sessions": "sessions", "invalid IDs": "ids", "incomplete": "bind", "overflow": "account", "empty hash": "hash", "long hash": "hash", "busy": "lock:auth:user:42", "error:lock": "lock:auth:user:42", "error:begin": "begin", "error:commit": "commit"}[kind]
 			for _, stage := range path {
 				if kind == "error:"+stage || kind == "panic:"+stage || kind == "cancel:"+stage {

@@ -63,8 +63,7 @@ DECLARE
     app_id integer;
     old_codes text[];
     new_codes text[];
-    before_data jsonb;
-    after_data jsonb;
+    before_snapshot jsonb;
     event_kind text;
     evt uuid;
     changed boolean;
@@ -80,7 +79,7 @@ BEGIN
     LOOP
         SELECT * INTO r FROM public.role WHERE code = s.code FOR UPDATE;
         changed := false;
-        before_data := NULL;
+        before_snapshot := NULL;
 
         IF NOT FOUND THEN
             -- Table lock membuat alokasi numeric code untuk seed serial.
@@ -103,8 +102,8 @@ BEGIN
                OR r.role_description IS DISTINCT FROM s.description
                OR r.status <> 'ACTIVE'
                OR r.is_system IS DISTINCT FROM true THEN
-                before_data := jsonb_build_object('code', r.code, 'name', r.role_name,
-                    'description', r.role_description, 'status', r.status, 'is_system', r.is_system);
+                before_snapshot := jsonb_build_object('name', r.role_name,
+                    'description', r.role_description, 'status', r.status);
                 UPDATE public.role SET role_name = s.name, role_description = s.description,
                     status = 'ACTIVE', is_system = true, version = version + 1,
                     updated_at = CURRENT_TIMESTAMP
@@ -115,14 +114,13 @@ BEGIN
         END IF;
 
         IF changed THEN
-            after_data := jsonb_build_object('code', r.code, 'name', r.role_name,
-                'description', r.role_description, 'status', r.status, 'is_system', r.is_system);
             INSERT INTO public.audit_logs
                 (actor_service, action, target_type, target_id, safe_before, safe_after,
                  reason, request_id)
-            VALUES ('database-migration', event_kind, 'role', r.id::text,
-                    before_data, after_data, 'Synchronize IAM system role catalog',
-                    'migration:iam-catalog-v1');
+            VALUES ('database-migration', event_kind, 'role', r.id::text, before_snapshot,
+                    jsonb_build_object('name', r.role_name,
+                        'description', r.role_description, 'status', r.status),
+                    'Synchronize IAM system role catalog', 'migration:iam-catalog-v1');
             evt := gen_random_uuid();
             INSERT INTO public.outbox_events
                 (event_id, event_type, aggregate_type, aggregate_id, aggregate_version, payload)
@@ -131,7 +129,9 @@ BEGIN
                     'occurred_at', CURRENT_TIMESTAMP, 'producer', 'auth-service',
                     'aggregate_type', 'role', 'aggregate_id', r.id::text,
                     'aggregate_version', r.version, 'actor_service', 'database-migration',
-                    'correlation_id', 'migration:iam-catalog-v1', 'data', after_data));
+                    'correlation_id', 'migration:iam-catalog-v1',
+                    'data', jsonb_build_object('code', r.code, 'name', r.role_name,
+                        'description', r.role_description, 'status', r.status, 'is_system', r.is_system)));
         END IF;
 
         SELECT coalesce(array_agg(p.code::text ORDER BY p.code), ARRAY[]::text[])
@@ -159,15 +159,14 @@ BEGIN
             SELECT r.id, p.id FROM public.permissions p WHERE p.code = ANY(new_codes);
             UPDATE public.role SET version = version + 1, updated_at = CURRENT_TIMESTAMP
             WHERE id = r.id RETURNING * INTO r;
-            before_data := jsonb_build_object('permission_codes', old_codes);
-            after_data := jsonb_build_object('code', r.code, 'permission_codes', new_codes);
             event_kind := 'iam.role.permissions_changed.v1';
             INSERT INTO public.audit_logs
                 (actor_service, action, target_type, target_id, safe_before, safe_after,
                  reason, request_id)
             VALUES ('database-migration', event_kind, 'role', r.id::text,
-                    before_data, after_data, 'Synchronize IAM system role permission catalog',
-                    'migration:iam-catalog-v1');
+                    jsonb_build_object('permission_codes', old_codes),
+                    jsonb_build_object('permission_codes', new_codes),
+                    'Synchronize IAM system role permission catalog', 'migration:iam-catalog-v1');
             evt := gen_random_uuid();
             INSERT INTO public.outbox_events
                 (event_id, event_type, aggregate_type, aggregate_id, aggregate_version, payload)
@@ -176,18 +175,19 @@ BEGIN
                     'occurred_at', CURRENT_TIMESTAMP, 'producer', 'auth-service',
                     'aggregate_type', 'role', 'aggregate_id', r.id::text,
                     'aggregate_version', r.version, 'actor_service', 'database-migration',
-                    'correlation_id', 'migration:iam-catalog-v1', 'data', after_data));
+                    'correlation_id', 'migration:iam-catalog-v1',
+                    'data', jsonb_build_object('code', r.code, 'permission_codes', new_codes)));
         END IF;
     END LOOP;
 
     IF EXISTS (SELECT 1 FROM public.permissions p JOIN public.applications a ON a.id = p.application_id
                WHERE split_part(p.code, '.', 1) <> a.code)
-       OR EXISTS (SELECT 1 FROM public.role r JOIN public.applications a ON a.id = r.application_id
-                  WHERE split_part(r.code, '.', 1) <> a.code)
+       OR EXISTS (SELECT 1 FROM public.role catalog_role JOIN public.applications a ON a.id = catalog_role.application_id
+                  WHERE split_part(catalog_role.code, '.', 1) <> a.code)
        OR EXISTS (SELECT 1 FROM public.role_permissions rp
-                  JOIN public.role r ON r.id = rp.role_id
+                  JOIN public.role catalog_role ON catalog_role.id = rp.role_id
                   JOIN public.permissions p ON p.id = rp.permission_id
-                  WHERE r.application_id <> p.application_id) THEN
+                  WHERE catalog_role.application_id <> p.application_id) THEN
         RAISE EXCEPTION 'Catalog application/code/permission mismatch';
     END IF;
 

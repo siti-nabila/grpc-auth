@@ -34,7 +34,7 @@ func editableRole(ctx context.Context, r ManagementRepositories, id uint64, vers
 	if app.ID != role.ApplicationID {
 		return domain.RoleSummary{}, common.ErrDependencyUnavailable
 	}
-	if app.IsSystem || app.Code == types.ApplicationIAM {
+	if app.IsSystem && app.Code != types.ApplicationIAM {
 		return domain.RoleSummary{}, applicationerrors.ErrSystemApplicationProtected
 	}
 	if role.Version != version {
